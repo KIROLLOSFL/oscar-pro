@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OSCAR Clinic — billing audit demo (synthetic / read-only)</title>
+  <style>
+    :root {
+      --ink: #1a1f1c;
+      --muted: #5a6560;
+      --paper: #f3f0e8;
+      --line: #c9c2b4;
+      --amber: #c47b16;
+      --red: #a32828;
+      --ok: #2f6b4f;
+      --moa: #1f4d6d;
+      --doc: #6b3a6b;
+      --info: #555;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.45 "IBM Plex Sans", "Source Sans 3", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 10% 0%, #e8efe9 0%, transparent 50%),
+        radial-gradient(ellipse at 90% 10%, #efe8df 0%, transparent 45%),
+        var(--paper);
+      min-height: 100vh;
+    }
+    header {
+      padding: 1.25rem 1.5rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+    header h1 {
+      margin: 0;
+      font: 600 1.35rem/1.2 "IBM Plex Serif", Georgia, serif;
+      letter-spacing: -0.02em;
+    }
+    header p { margin: 0.35rem 0 0; color: var(--muted); max-width: 52rem; }
+    .warn {
+      margin: 0.75rem 1.5rem 0;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid #c9a227;
+      background: #fff8e0;
+      color: #5c4a10;
+      font-size: 0.9rem;
+    }
+    main {
+      display: grid;
+      gap: 1rem;
+      padding: 1rem 1.5rem 2rem;
+      grid-template-columns: 1fr 1fr;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    section {
+      background: rgba(255,255,255,0.72);
+      border: 1px solid var(--line);
+      padding: 0.85rem 1rem 1rem;
+    }
+    section h2 {
+      margin: 0 0 0.5rem;
+      font: 600 0.95rem/1.2 "IBM Plex Sans", sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    textarea {
+      width: 100%;
+      min-height: 9rem;
+      font: 12px/1.35 ui-monospace, "SF Mono", Menlo, monospace;
+      border: 1px solid var(--line);
+      padding: 0.5rem;
+      background: #fff;
+      resize: vertical;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
+    button {
+      font: 600 0.85rem/1 "IBM Plex Sans", sans-serif;
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: #fff;
+      padding: 0.45rem 0.75rem;
+      cursor: pointer;
+    }
+    button.secondary { background: transparent; color: var(--ink); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    label.small { font-size: 0.8rem; color: var(--muted); }
+    input[type="date"] { border: 1px solid var(--line); padding: 0.3rem 0.4rem; }
+    .full { grid-column: 1 / -1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .chip {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 0.12rem 0.4rem;
+      border: 1px solid currentColor;
+    }
+    .chip.amber { color: var(--amber); }
+    .chip.red { color: var(--red); }
+    .chip.none { color: var(--ok); border-style: dashed; }
+    .chip.moa { color: var(--moa); }
+    .chip.doc { color: var(--doc); }
+    .chip.info { color: var(--info); }
+    .queues { display: grid; gap: 0.75rem; grid-template-columns: 1fr 1fr 1fr; }
+    @media (max-width: 960px) { .queues { grid-template-columns: 1fr; } }
+    .qbox h3 { margin: 0 0 0.4rem; font-size: 0.9rem; }
+    .qbox ul { margin: 0; padding-left: 1.1rem; }
+    .qbox li { margin-bottom: 0.45rem; }
+    .parked { font-size: 0.85rem; color: var(--muted); }
+    .parked code { font-size: 0.8rem; }
+    #summary { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>OSCAR Clinic — billing audit (demo, read-only)</h1>
+    <p>
+      Extends the M0 prototype: CSV claims + synthetic RA / Claims Error ingest,
+      60-day amber / 80-day red stale guard on status O, plain-language fixes,
+      MOA-safe vs doctor-approval queues. No OSCAR write-back.
+    </p>
+  </header>
+  <p class="warn">
+    Synthetic data only. Do not paste real patient names, health numbers, or clinic RA files into this demo.
+    Amounts are illustrative — verify fees against the official Schedule of Benefits.
+  </p>
+  <main>
+    <section>
+      <h2>Claims CSV (M0 path kept)</h2>
+      <textarea id="claims" spellcheck="false" aria-label="Claims CSV"></textarea>
+      <div class="row">
+        <button type="button" id="loadClaims">Load sample claims</button>
+        <label class="small">As-of date <input type="date" id="asOf" value="2026-12-09" /></label>
+      </div>
+    </section>
+    <section>
+      <h2>RA / Claims Error CSV (synthetic)</h2>
+      <textarea id="ra" spellcheck="false" aria-label="RA error CSV"></textarea>
+      <div class="row">
+        <button type="button" id="loadRa">Load sample RA</button>
+      </div>
+    </section>
+    <section class="full">
+      <div class="row">
+        <button type="button" id="run">Run audit</button>
+        <button type="button" class="secondary" id="copy">Copy summary</button>
+        <button type="button" class="secondary" id="apply" disabled title="Parked until pilot write-back PASS">Apply fixes (parked)</button>
+      </div>
+    </section>
+    <section class="full">
+      <h2>Stale-date chips (O only)</h2>
+      <div id="chips"></div>
+    </section>
+    <section class="full">
+      <h2>Fix queues (read-only)</h2>
+      <div class="queues" id="queues"></div>
+    </section>
+    <section class="full">
+      <h2>Manager summary</h2>
+      <pre id="summary"></pre>
+    </section>
+    <section class="full parked">
+      <h2>Parked</h2>
+      <p>
+        Live <code>B→O</code> write-back, MCEDT upload, real clinic RA files, S35 auto-settle apply, one-click mutate.
+        See <code>rejection-nurse/PARKED.md</code>.
+      </p>
+    </section>
+  </main>
+  <script type="module">
+    import {
+      runAudit,
+      DEFAULT_SAMPLE_CLAIMS,
+      DEFAULT_SAMPLE_RA,
+    } from "./audit-engine.mjs";
+
+    const claimsEl = document.getElementById("claims");
+    const raEl = document.getElementById("ra");
+    const asOfEl = document.getElementById("asOf");
+    const chipsEl = document.getElementById("chips");
+    const queuesEl = document.getElementById("queues");
+    const summaryEl = document.getElementById("summary");
+    let lastSummary = "";
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function render(result) {
+      if (result.ok === false && result.parse_error) {
+        chipsEl.innerHTML = "";
+        queuesEl.innerHTML = "";
+        lastSummary = [
+          `Rejection Nurse audit — FAIL-CLOSED`,
+          `parse_error.code: ${result.parse_error.code}`,
+          `parse_error.kind: ${result.parse_error.kind}`,
+          result.parse_error.message,
+          `Findings suppressed: ${result.findings.length}`,
+        ].join("\n");
+        summaryEl.textContent = lastSummary;
+        return;
+      }
+      const rows = result.stale_chips
+        .map((c) => {
+          const chip =
+            c.level === "red"
+              ? '<span class="chip red">RED</span>'
+              : c.level === "amber"
+                ? '<span class="chip amber">AMBER</span>'
+                : '<span class="chip none">OK</span>';
+          return `<tr>
+            <td>${esc(c.claim_id)}</td>
+            <td>${esc(c.status)}</td>
+            <td>${esc(c.service_date)}</td>
+            <td>${chip} ${c.days_aged ?? "—"}d</td>
+            <td>3-mo ${esc(c.first_submit_deadline ?? "—")} (${c.days_to_first_submit ?? "—"}d)</td>
+            <td>RAI ${esc(c.rai_deadline ?? "—")} (${c.days_to_rai ?? "—"}d)</td>
+            <td>${esc(c.reason)}</td>
+          </tr>`;
+        })
+        .join("");
+      chipsEl.innerHTML = `<table>
+        <thead><tr><th>Claim</th><th>Status</th><th>Service</th><th>Chip</th><th>First-submit</th><th>RAI</th><th>Why</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+      function list(items, cls) {
+        if (!items.length) return "<p class='parked'>None this run.</p>";
+        return `<ul>${items
+          .map(
+            (f) => `<li><span class="chip ${cls}">${esc(f.code || f.check)}</span>
+              <strong>${esc(f.claim_id)}</strong> — ${esc(f.plain)}<br/>
+              <span class="parked">Fix: ${esc(f.fix)}</span></li>`,
+          )
+          .join("")}</ul>`;
+      }
+
+      queuesEl.innerHTML = `
+        <div class="qbox">
+          <h3><span class="chip moa">MOA-safe</span> demographics / version / Dx / times</h3>
+          ${list(result.queues.moa_safe, "moa")}
+        </div>
+        <div class="qbox">
+          <h3><span class="chip doc">Doctor approval</span> code / stale / clinical</h3>
+          ${list(result.queues.doctor_approval, "doc")}
+        </div>
+        <div class="qbox">
+          <h3><span class="chip info">Informational</span> S35 routine (settle parked)</h3>
+          ${list(result.queues.informational, "info")}
+        </div>`;
+
+      lastSummary = [
+        `Rejection Nurse audit — as_of ${result.as_of} — SYNTHETIC`,
+        `Claims: ${result.claim_count} | RA rows: ${result.ra_count} | Findings: ${result.findings.length}`,
+        `Queues — MOA-safe: ${result.queues.moa_safe.length}; doctor: ${result.queues.doctor_approval.length}; info: ${result.queues.informational.length}`,
+        `Stale chips — amber: ${result.stale_chips.filter((c) => c.level === "amber").length}; red: ${result.stale_chips.filter((c) => c.level === "red").length}`,
+        `Settled false-positive check: ${result.stale_chips.some((c) => c.status === "S" && c.level !== "none") ? "FAIL" : "PASS (no S flagged)"}`,
+        `Parked: ${result.parked.join("; ")}`,
+        "",
+        "Findings:",
+        ...result.findings.map(
+          (f) => `- [${f.queue}] ${f.claim_id} ${f.code || f.check}: ${f.plain}`,
+        ),
+      ].join("\n");
+      summaryEl.textContent = lastSummary;
+    }
+
+    function run() {
+      const result = runAudit({
+        claimsText: claimsEl.value,
+        raText: raEl.value,
+        asOf: asOfEl.value || "2026-12-09",
+      });
+      render(result);
+    }
+
+    document.getElementById("loadClaims").onclick = () => {
+      claimsEl.value = DEFAULT_SAMPLE_CLAIMS.trim() + "\n";
+    };
+    document.getElementById("loadRa").onclick = () => {
+      raEl.value = DEFAULT_SAMPLE_RA.trim() + "\n";
+    };
+    document.getElementById("run").onclick = run;
+    document.getElementById("copy").onclick = async () => {
+      if (!lastSummary) run();
+      await navigator.clipboard.writeText(lastSummary);
+    };
+
+    claimsEl.value = DEFAULT_SAMPLE_CLAIMS.trim() + "\n";
+    raEl.value = DEFAULT_SAMPLE_RA.trim() + "\n";
+    run();
+  </script>
+</body>
+</html>
