@@ -1,0 +1,2855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DEMO - Rejection Nurse billing audit (synthetic data)</title>
+  <style>
+    :root {
+      --ink: #1a1f1c;
+      --muted: #5a6560;
+      --paper: #f3f0e8;
+      --line: #c9c2b4;
+      --amber: #c47b16;
+      --red: #a32828;
+      --ok: #2f6b4f;
+      --moa: #1f4d6d;
+      --doc: #6b3a6b;
+      --info: #555;
+    }
+    * { box-sizing: border-box; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    body {
+      margin: 0;
+      font: 15px/1.45 "IBM Plex Sans", "Source Sans 3", system-ui, sans-serif;
+      color: var(--ink);
+      /* flat paper (no side gradient band) */
+      background: var(--paper);
+      min-height: 100vh;
+    }
+    header {
+      padding: 1.25rem 1.5rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+    header h1 {
+      margin: 0;
+      font: 600 1.35rem/1.2 "IBM Plex Serif", Georgia, serif;
+      letter-spacing: -0.02em;
+    }
+    header p { margin: 0.35rem 0 0; color: var(--muted); max-width: 52rem; }
+    .warn {
+      margin: 0.75rem 1.5rem 0;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid #c9a227;
+      background: #fff8e0;
+      color: #5c4a10;
+      font-size: 0.9rem;
+    }
+    main {
+      display: grid;
+      gap: 1rem;
+      padding: 1rem 1.5rem 2rem;
+      /* minmax(0,...): grid tracks may shrink below content size (root fix
+         for the right-side overflow/grey band at common widths) */
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 100%;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); } }
+    section {
+      background: rgba(255,255,255,0.72);
+      border: 1px solid var(--line);
+      padding: 0.85rem 1rem 1rem;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .tablewrap { overflow-x: auto; max-width: 100%; }
+    section h2 {
+      margin: 0 0 0.5rem;
+      font: 600 0.95rem/1.2 "IBM Plex Sans", sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    textarea {
+      width: 100%;
+      max-width: 100%;
+      min-height: 9rem;
+      font: 12px/1.35 ui-monospace, "SF Mono", Menlo, monospace;
+      border: 1px solid var(--line);
+      padding: 0.5rem;
+      background: #fff;
+      resize: vertical;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
+    button {
+      font: 600 0.85rem/1 "IBM Plex Sans", sans-serif;
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: #fff;
+      padding: 0.45rem 0.75rem;
+      cursor: pointer;
+    }
+    button.secondary { background: transparent; color: var(--ink); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    label.small { font-size: 0.8rem; color: var(--muted); }
+    input[type="date"] { border: 1px solid var(--line); padding: 0.3rem 0.4rem; }
+    .full { grid-column: 1 / -1; }
+    table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+    th { color: var(--muted); font-weight: 600; }
+    .chip {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 0.12rem 0.4rem;
+      border: 1px solid currentColor;
+    }
+    .chip.amber { color: var(--amber); }
+    .chip.red { color: var(--red); }
+    .chip.none { color: var(--ok); border-style: dashed; }
+    .chip.moa { color: var(--moa); }
+    .chip.doc { color: var(--doc); }
+    .chip.info { color: var(--info); }
+    .queues { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; }
+    @media (max-width: 960px) { .queues { grid-template-columns: minmax(0, 1fr); } }
+    .qbox { min-width: 0; overflow-wrap: anywhere; }
+    .qbox h3 { margin: 0 0 0.4rem; font-size: 0.9rem; }
+    .qbox ul { margin: 0; padding-left: 1.1rem; }
+    .qbox li { margin-bottom: 0.45rem; }
+    .parked { font-size: 0.85rem; color: var(--muted); }
+    .parked code { font-size: 0.8rem; }
+    #summary { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+    #copyStatus { font-size: 0.85rem; font-weight: 600; }
+    #copyStatus.ok { color: var(--ok); }
+    #copyStatus.fail { color: var(--red); }
+    .legendgrid { display: grid; gap: 0.4rem 1.25rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); font-size: 0.88rem; }
+    .legendgrid p { margin: 0; }
+    /* Phone widths: let the wrapper scroll horizontally with readable
+       column widths instead of squeezing/splitting words letter by letter. */
+    @media (max-width: 640px) {
+      main { padding: 0.75rem 0.75rem 1.5rem; }
+      header { padding: 1rem 0.75rem 0.5rem; }
+      .warn { margin: 0.6rem 0.75rem 0; }
+      section { padding: 0.7rem 0.6rem 0.85rem; }
+      table { min-width: 34rem; font-size: 0.8rem; }
+      th, td { overflow-wrap: normal; word-break: normal; white-space: normal; }
+      .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      textarea { font-size: 11px; }
+    }
+    /* Demo banner: fixed (not sticky) so it survives the html/body overflow rules. */
+    #demoBanner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100; height: 2.2rem;
+      display: flex; align-items: center; justify-content: center;
+      background: #7a1f1f; color: #fff; font: 700 0.9rem/1 system-ui, sans-serif; letter-spacing: 0.04em;
+    }
+    body { padding-top: 2.2rem; }
+    .paste-warn { margin: 0.3rem 0 0; font-size: 0.82rem; font-weight: 700; color: var(--red); }
+    .demo-links { margin: 0.5rem 1.5rem 0; font-size: 0.9rem; }
+    .covbox { margin: 0.6rem 0 0; font-size: 0.85rem; }
+    .covbox code { font-size: 0.8rem; }
+    /* One-page manager summary (Letter). Screen = preview panel; print = only this. */
+    #printView { display: none; background: #fff; color: #000; padding: 0.4in; max-width: 8.5in; margin: 1rem auto; border: 1px solid var(--line); }
+    body.print-mode #printView { display: block; }
+    #printView h1 { font: 700 15pt/1.2 Georgia, serif; margin: 0 0 2pt; }
+    #printView h2 { font: 700 10.5pt/1.2 system-ui, sans-serif; margin: 9pt 0 3pt; border-bottom: 1px solid #000; }
+    #printView p, #printView td, #printView th { font: 9pt/1.3 system-ui, sans-serif; }
+    #printView .pv-banner { background: #7a1f1f; color: #fff; text-align: center; font: 700 9pt/1 system-ui, sans-serif; padding: 4pt; letter-spacing: 0.04em; }
+    #printView table { font-size: 9pt; }
+    #printView th, #printView td { padding: 2pt 4pt; border-bottom: 1px solid #999; }
+    #printView .pv-note { color: #333; font-style: italic; }
+    #printView table { table-layout: auto; width: 100%; }
+    #printView th, #printView td { overflow-wrap: normal; word-break: normal; hyphens: none; }
+    #printView th:nth-child(2), #printView td:nth-child(2) { white-space: nowrap; }
+    #printView code { white-space: nowrap; }
+    #printView .pv-actions { margin-top: 8pt; }
+    @page { size: Letter; margin: 0.5in; }
+    @media print {
+      body { padding-top: 0; background: #fff; }
+      body.print-mode > *:not(#printView) { display: none !important; }
+      body.print-mode #printView { display: block; margin: 0; border: 0; padding: 0; max-width: none; }
+      #printView .pv-actions { display: none; }
+      #printView h1 { font-size: 13pt; }
+      #printView h2 { margin: 6pt 0 2pt; font-size: 9.5pt; }
+      #printView p, #printView td, #printView th, #printView table { font-size: 7.5pt; line-height: 1.2; }
+      #printView th, #printView td { padding: 1pt 3pt; }
+      #printView table { margin: 0; width: 100%; }
+      #printView tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="demoBanner" role="note">DEMO DATA - synthetic, not real patients</div>
+  <header>
+    <h1>Rejection Nurse — billing audit (M1 read-only)</h1>
+    <p>
+      Extends the M0 prototype: CSV claims + synthetic RA / Claims Error ingest,
+      claims-vs-RA reconciliation by claim_ref, F18 claim scrub (duplicate service codes)
+      + billing-form integrity, amber/red stale guard on status O (thresholds in the Legend, generated from the engine constants),
+      plain-language fixes, staff-can-apply vs doctor-approval queues. No OSCAR write-back.
+      Amounts illustrative only — no fees are hard-coded.
+      Claims columns patient_key / claim_ref / physician_key are optional and synthetic
+      only (e.g. SYN-P001): K300+K301 checks same patient + same day regardless of note
+      wording; A003 checks prior A003 services in the claims-history box (same patient,
+      12-month window) regardless of note wording.
+    </p>
+  </header>
+  <p class="warn">
+    Synthetic data only. Do not paste real patient names, health numbers, or clinic RA files into this demo.
+    Amounts are illustrative — verify fees against the official Schedule of Benefits.
+  </p>
+  <p class="demo-links">More demo pages: <a href="hcv-day-sheet.html">HCV badge demo (synthetic day sheet)</a>. Scripted 3-minute tour: <code>WALKTHROUGH.md</code> in this folder.</p>
+  <main>
+    <section class="full">
+      <h2>Data source</h2>
+      <div class="row" role="radiogroup" aria-label="Data source">
+        <label><input type="radio" name="sourceMode" value="sample" checked /> Sample</label>
+        <label><input type="radio" name="sourceMode" value="csv" /> Paste CSV</label>
+        <label><input type="radio" name="sourceMode" value="live" /> Live rows (JSON)</label>
+        <label class="small">Sample set
+          <select id="sampleSel" aria-label="Sample set">
+            <option value="standard">Standard sample (22-finding gate)</option>
+            <option value="demo10">10-claim coverage sample (every check once)</option>
+          </select>
+        </label>
+        <button type="button" class="secondary" id="resetDemo">Reset demo</button>
+        <button type="button" class="secondary" id="printSummaryBtn">Print summary</button>
+      </div>
+      <div id="coverage" class="covbox" hidden></div>
+      <p class="small" style="margin:0.4rem 0 0">
+        Live mode = adapter-shape rows pasted as JSON (like <code>fixtures/live_claims.json</code>):
+        rows-object input only — the REST connector is still building, so nothing is fetched.
+        Fields absent from the rows are reported as not checked, never guessed.
+      </p>
+      <div id="livePanel" hidden>
+        <label class="small" for="liveClaims">Live claims rows JSON (array, or object with <code>claims</code>/<code>ra</code>)</label>
+        <textarea id="liveClaims" spellcheck="false" aria-label="Live claims rows JSON"></textarea>
+        <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+        <label class="small" for="liveRa">Live RA (optional): rows JSON array or RA CSV text</label>
+        <textarea id="liveRa" spellcheck="false" aria-label="Live RA JSON or CSV"></textarea>
+        <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+        <div class="row">
+          <button type="button" id="runLive">Run live</button>
+        </div>
+      </div>
+    </section>
+    <section id="claimsWrap">
+      <h2>Claims CSV (M0 path kept)</h2>
+      <textarea id="claims" spellcheck="false" aria-label="Claims CSV"></textarea>
+      <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+      <p class="small" style="margin:0.4rem 0 0">
+        Optional locum columns (synthetic keys only; absent = unknown, never guessed):
+        <code>rendering_provider_key</code>, <code>billing_provider_key</code>, <code>locum_flag</code> (Y/N).
+        When present, EPA-class RA rows are classified in the Locum EPA section below.
+      </p>
+      <p class="small" style="margin:0.4rem 0 0">
+        Optional FHO+ time columns: <code>start_time</code>, <code>stop_time</code> (HH:MM),
+        <code>category</code> (Q310–Q313). When present, FHO time checks run in the FHO section below.
+      </p>
+      <p class="small" style="margin:0.4rem 0 0">
+        Dx matching is trim-only and case-sensitive (<code>g538</code> ≠ <code>G538</code>) — type dx codes exactly as on the clinic list.
+      </p>
+      <div class="row">
+        <button type="button" id="loadClaims">Load sample claims</button>
+        <label class="small">As-of date <input type="date" id="asOf" value="2026-12-09" /></label>
+      </div>
+    </section>
+    <section id="raWrap">
+      <h2>RA / Claims Error CSV (synthetic)</h2>
+      <textarea id="ra" spellcheck="false" aria-label="RA error CSV"></textarea>
+      <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+      <div class="row">
+        <button type="button" id="loadRa">Load sample RA</button>
+      </div>
+    </section>
+    <section class="full" id="historyWrap">
+      <h2>Claims history CSV (prior A003 services — synthetic patient keys)</h2>
+      <textarea id="history" spellcheck="false" aria-label="Claims history CSV"></textarea>
+      <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+      <div class="row">
+        <button type="button" id="loadHistory">Load sample history</button>
+        <label class="small">Header: patient_key,physician_key,service_date,service_code,claim_ref</label>
+      </div>
+    </section>
+    <section class="full" id="formWrap">
+      <h2>Billing form CSV (F18 integrity — synthetic)</h2>
+      <textarea id="form" spellcheck="false" aria-label="Billing form CSV"></textarea>
+      <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+      <div class="row">
+        <button type="button" id="loadForm">Load sample form (dup codes)</button>
+      </div>
+    </section>
+    <section class="full" id="feeWrap">
+      <h2>Fee schedule CSV (optional, F19 — synthetic fixture only)</h2>
+      <textarea id="feeSchedule" spellcheck="false" aria-label="Fee schedule CSV (optional, synthetic)"></textarea>
+      <p class="paste-warn">Do not paste real patient identifiers. Demo only.</p>
+      <p class="small" style="margin:0.4rem 0 0">
+        Optional supplied schedule rows (<code>service_code,fee,source_citation</code>). Rows are labelled
+        synthetic-fixture unless a row's own citation names a real Schedule excerpt — no fees are built into
+        this page. Absent = fee check inert: no fee tab, no fee findings.
+      </p>
+      <div class="row">
+        <button type="button" id="loadFee">Load synthetic fixture schedule</button>
+      </div>
+    </section>
+    <section class="full">
+      <div class="row">
+        <button type="button" id="run">Run audit</button>
+        <button type="button" class="secondary" id="copy">Copy summary</button>
+        <span id="copyStatus" role="status" aria-live="polite"></span>
+        <button type="button" class="secondary" id="apply" disabled title="Parked until pilot write-back PASS">Apply fixes (parked)</button>
+      </div>
+    </section>
+    <section class="full">
+      <h2>Legend</h2>
+      <div id="legend"></div>
+    </section>
+    <section class="full">
+      <h2>Stale-date chips (O only)</h2>
+      <div id="chips"></div>
+    </section>
+    <section class="full">
+      <h2>Claims vs RA reconciliation (by claim_ref)</h2>
+      <div id="recon"></div>
+    </section>
+    <section class="full" id="locumSection" hidden>
+      <h2>Locum EPA (synthetic token — see Legend)</h2>
+      <div id="locum"></div>
+    </section>
+    <section class="full" id="fhoSection" hidden>
+      <h2>FHO+ time checks (Q310–Q313)</h2>
+      <div id="fho"></div>
+    </section>
+    <section class="full">
+      <h2>Fix queues (read-only)</h2>
+      <div class="queues" id="queues"></div>
+    </section>
+    <section class="full" id="viewerSection">
+      <h2>RA + fee viewer (F19, read-only)</h2>
+      <div class="row" role="tablist" aria-label="Viewer tabs">
+        <button type="button" id="tabRa" role="tab" aria-selected="true">RA</button>
+        <button type="button" id="tabFee" role="tab" aria-selected="false" hidden>Fees</button>
+      </div>
+      <div id="raViewer" role="tabpanel"></div>
+      <div id="feeViewer" role="tabpanel" hidden></div>
+    </section>
+    <section class="full">
+      <h2>Manager summary</h2>
+      <p id="staleHint" class="parked" hidden>inputs changed — re-run to refresh</p>
+      <div id="provenance"></div>
+      <pre id="summary"></pre>
+    </section>
+    <section class="full parked">
+      <h2>Parked</h2>
+      <p>
+        Live <code>B→O</code> write-back, MCEDT upload, real clinic RA files, S35 auto-settle apply, one-click mutate.
+        See <code>rejection-nurse/PARKED.md</code>.
+      </p>
+    </section>
+  </main>
+  <section id="printView" aria-label="Manager one-page summary"></section>
+  <script type="module">
+    /* ---- audit-engine.mjs inlined by build-demo.mjs ---- */
+/**
+ * Rejection Nurse (F3) — M1 read-only audit engine.
+ * Extends M0 billing-audit checks. Synthetic fixtures only.
+ * Never writes OSCAR invoices, never stores MCEDT credentials.
+ */
+
+const CLAIM_CSV_HEADER =
+  "service_date,service_code,dx_code,health_card_version,amount,status,note,patient_key,claim_ref,physician_key,synthetic_hcn";
+
+/** Claims-history CSV (prior billed services) — synthetic patient keys only. */
+const HISTORY_CSV_HEADER =
+  "patient_key,physician_key,service_date,service_code,claim_ref";
+
+/** A003 frequency window (months) — see RULE_SOURCES. */
+const A003_WINDOW_MONTHS = 12;
+
+/**
+ * Rule sources (no fees hard-coded anywhere in this engine):
+ * - K300/K301: handoff §F1 / frequency-rules list — virtual care is K300
+ *   (video) OR K301 (telephone), never both for the same visit.
+ * - A003: handoff frequency-rules list — general assessment typically once
+ *   per patient per physician per 12 months.
+ * Verify against the current Ontario Schedule of Benefits before clinical use.
+ */
+const RULE_SOURCES = Object.freeze({
+  K300_K301:
+    "developer-handoff.md F1 + frequency rules: K300 video OR K301 telephone, never both (same patient/day in this prototype). Verify against current Schedule of Benefits.",
+  A003:
+    "developer-handoff.md frequency rules: A003 typically once per patient per physician per 12 months. Verify against current Schedule of Benefits.",
+  FHO_CAP:
+    "developer-handoff.md §F4 / OpsMed (Mar 2026): 14-hour daily max for Q310-Q313; submissions exceeding hourly limit rejected IN FULL (not just excess). Verify against current Schedule of Benefits.",
+  FHO_TIME_INCREMENT:
+    "developer-handoff.md §F4 / OpsMed (Mar 2026): 15-min increments. Verify against current Schedule.",
+  FHO_MISSING_TIMES:
+    "developer-handoff.md §F4: Q310-Q313 are time-based compensable codes; missing start/stop prevents 15-min increment calculation. (K013T pattern by analogy only, per FHO spec.)",
+});
+
+const RA_CSV_HEADER =
+  "error_code,claim_ref,service_date,rejection_date,service_code,dx_code,health_card_version,amount,status,note";
+
+/** Billing-form integrity CSV (F18 / Cherry R6) — synthetic only. */
+const FORM_CSV_HEADER = "form_name,service_code,display_order";
+
+/** Optional fee-schedule CSV (F19 slice): synthetic/lab fixtures only unless
+ * a row's source_citation names a real Schedule excerpt. No fees are
+ * hard-coded in the engine. Absent schedule = check inert. */
+const FEE_SCHEDULE_CSV_HEADER = "service_code,fee,source_citation";
+
+/**
+ * Days for amber / red stale chips on status O only (handoff F3 / M1).
+ * ONE stated rule (aligned 2026-12-09): a claim aged >=60 days is amber,
+ * >=80 days is red — the chip fires ON the threshold day. (Handoff F3
+ * build text says ">60 amber, >80 red"; its done-when says "fire at
+ * 60/80 days" and the page legend reads "60-day amber / 80-day red";
+ * >= is the single rule all three now share. Margin Mirror: render
+ * the legend from STALE_THRESHOLDS, do not hard-code.)
+ */
+const STALE_AMBER_DAYS = 60;
+const STALE_RED_DAYS = 80;
+const STALE_THRESHOLDS = Object.freeze({
+  amberDays: STALE_AMBER_DAYS,
+  redDays: STALE_RED_DAYS,
+  rule: "status O only: amber at >=60 days aged, red at >=80 days aged",
+});
+
+/** First-submit window after service date (services on/after 1 Apr 2023). */
+const FIRST_SUBMIT_MONTHS = 3;
+
+/** RAI window after rejection date. */
+const RAI_MONTHS = 7;
+
+/** Routine S35 settle codes (OSCAR 19 build 3578+) — listed for awareness; auto-settle PARKED. */
+const S35_ROUTINE_CODES = Object.freeze([
+  "30",
+  "33",
+  "35",
+  "55",
+  "57",
+  "B2",
+  "EV",
+  "HM",
+  "I2",
+  "I6",
+  "V8",
+]);
+
+/**
+ * Common RA / Claims Error codes used in M0 + top §D rejections.
+ * queue: moa_safe | doctor_approval | informational
+ */
+const ERROR_CODE_MAP = Object.freeze({
+  EH2: {
+    plain:
+      "Health-card version code is missing or does not match the card OHIP has on file.",
+    fix: "Re-check the card version (2 letters on the card) and update the demographic / invoice.",
+    queue: "moa_safe",
+  },
+  VH1: {
+    plain: "Health number is missing or not a valid 10-digit OHIP number.",
+    fix: "Ask for the health card and re-enter the 10-digit number (local Modulo-10 check first).",
+    queue: "moa_safe",
+  },
+  VJ7: {
+    plain:
+      "Stale-date guard triggered: aged status-O claim reached the 60/80-day threshold. Whether any deadline has actually passed depends on the computed dates in the finding note.",
+    fix: "Do not use regular MCEDT Mailbox. Stale claims need MOH OPS BPS Secure; office error never excuses stale.",
+    queue: "doctor_approval",
+  },
+  DX0: {
+    plain: "Diagnostic (Dx) code is missing on the invoice.",
+    fix: "Pull the Dx from the encounter note and add it to the claim (staff can apply when the note already has it).",
+    queue: "moa_safe",
+  },
+  REF: {
+    plain: "Referring doctor is present but billing number is missing.",
+    fix: "Attach the referring doctor's OHIP billing number on the invoice.",
+    queue: "moa_safe",
+  },
+  K3X: {
+    plain: "Virtual-care pair conflict: K300 (video) and K301 (phone) on the same visit.",
+    fix: "Keep only one virtual modality code for the visit — doctor must choose.",
+    queue: "doctor_approval",
+  },
+  A003F: {
+    plain: "A003 general assessment may already have been billed in the last 12 months for this patient/physician.",
+    fix: "Confirm frequency rule against the Schedule; change code only with doctor approval.",
+    queue: "doctor_approval",
+  },
+  K013T: {
+    plain: "K013 counselling is missing start/stop times (time-based code).",
+    fix: "Add start and stop times from the note or appointment record.",
+    queue: "moa_safe",
+  },
+  DUP: {
+    plain:
+      "Duplicate service code on the same claim/visit — the same fee code appears more than once.",
+    fix: "Remove the extra line before Simulation OHIP File. Keep one row per intended service.",
+    queue: "moa_safe",
+  },
+  FORMDUP: {
+    plain:
+      "Billing form lists the same service code more than once (form corruption risk).",
+    fix: "Remove duplicate form entries; restore the form from a known-good DB copy if the whole list is doubled. Do not rebuild by guesswork.",
+    queue: "moa_safe",
+  },
+  AMT1: {
+    plain:
+      "Amount is blank, not a number, or negative — the claim amount cannot be trusted as entered.",
+    fix: "Re-enter the amount as a plain number (e.g. 85 or 34.70) from the invoice; check for text pasted into the amount column.",
+    queue: "moa_safe",
+  },
+  // Locum shadow-billing EPA (integrated 2026-12-09; see locum-epa-spec.md).
+  // Key "EPA" is a SYNTHETIC, configurable token — UNVERIFIED as a confirmed
+  // real RA error code. Do not present it as one in any UI string.
+  EPA: {
+    plain:
+      "Locum shadow-billing rejection (synthetic 'EPA' token — unverified as a confirmed real RA error code): the service was rendered by a locum but billed under a different provider. Direct/indirect FHO+ codes need the FHO group billing number (handoff F4).",
+    fix: "Verify the correct billing/group provider for this locum service against the Claims Error Report before any resubmit; exact resubmit path is unverified — confirm with payer rules.",
+    queue: "doctor_approval",
+  },
+  // FHO+ hourly codes (integrated 2026-12-09 from fho-chronometer/detector.mjs).
+  // Module defines severity=error but no queue; chosen: cap -> doctor_approval
+  // (time/code correction), missing/invalid times -> moa_safe (K013T analogy).
+  FHO_CAP_OVER: {
+    plain: "FHO+ Q-code time for this physician-day exceeds the 14-hour daily cap; the whole day's Q-code submission can be rejected in full.",
+    fix: "Review the day's Q310-Q313 start/stop times with the doctor; keep the day at or under 14 hours (15-min increments) before submitting.",
+    queue: "doctor_approval",
+  },
+  FHO_MISSING_TIMES: {
+    plain: "FHO+ Q-code claim is missing a valid start or stop time, so its time cannot be calculated.",
+    fix: "Add start and stop times from the appointment/encounter record (15-min grid).",
+    queue: "moa_safe",
+  },
+  FHO_INVALID_TIMES: {
+    plain: "FHO+ Q-code times are invalid: duration is not on the 15-minute grid, or stop equals start.",
+    fix: "Correct start/stop times from the record so the duration sits on the 15-minute grid.",
+    queue: "moa_safe",
+  },
+  FEE1: {
+    plain: "Claim amount does not match the supplied fee-schedule amount for this service code. The schedule in use may be synthetic/lab-only — check its source_citation before treating this as a real fee error.",
+    fix: "Verify the amount against the current Schedule of Benefits fee for this code; correct the claim amount or the schedule excerpt being used.",
+    queue: "moa_safe",
+  },
+  // Dx rule (integrated 2026-12-09 from code-scalpel/dx-rules). Single sourced
+  // rule G538/G538A+489: user-reported clinic dx-list gap, CONTRADICTED as a claim error by MOH INFOBulletin 251001 (2026-12-16 check).
+  DXG538: {
+    plain: "RSV vaccine (G538/G538A) with dx 489: the clinic's diagnostic code list may not include 489 yet. Not a claim error: MOH INFOBulletin 251001 (2025-10-01) asks for dx 489 with G538A, and G538A is payable without a dx.",
+    fix: "Leave the claim as is. If the billing system rejects dx 489, ask the clinic admin or software vendor to add 489 (RSV) to the diagnostic code list.",
+    queue: "moa_safe",
+  },
+});
+
+const MS_DAY = 24 * 60 * 60 * 1000;
+
+function parseYmd(value) {
+  if (!value || typeof value !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  return d;
+}
+
+function addMonthsUtc(date, months) {
+  const d = new Date(date.getTime());
+  const day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + months);
+  if (d.getUTCDate() < day) d.setUTCDate(0); // clamp end-of-month
+  return d;
+}
+
+function daysBetween(from, to) {
+  return Math.floor((to.getTime() - from.getTime()) / MS_DAY);
+}
+
+function formatYmd(date) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQ = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQ = true;
+    } else if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+function parseCsv(text) {
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return { header: [], rows: [], ok: true, parse_error: null };
+  const header = parseCsvLine(lines[0]).map((h) => h.trim());
+  const rows = lines.slice(1).map((line) => {
+    const cells = parseCsvLine(line);
+    const obj = {};
+    header.forEach((h, i) => {
+      obj[h] = (cells[i] ?? "").trim();
+    });
+    return obj;
+  });
+  return { header, rows, ok: true, parse_error: null };
+}
+
+const CLAIM_REQUIRED = [
+  "service_date",
+  "service_code",
+  "dx_code",
+  "health_card_version",
+  "amount",
+  "status",
+  "note",
+];
+
+// patient_key / claim_ref / physician_key / synthetic_hcn are OPTIONAL
+// columns (added so same-patient checks, RA reconciliation, and the
+// invalid-health-number check can work). SYNTHETIC keys only, e.g.
+// patient_key SYN-P001, synthetic_hcn SYN0001 (pattern ^SYN\d{4}$) —
+// never a real health number. Blank/absent synthetic_hcn = not checked,
+// never counted as a pass.
+
+const RA_REQUIRED = ["error_code", "claim_ref", "service_date", "rejection_date"];
+
+const FORM_REQUIRED = ["form_name", "service_code", "display_order"];
+
+const HISTORY_REQUIRED = ["patient_key", "service_date", "service_code"];
+
+/**
+ * Fail-closed header check. Empty input is ok (no rows). Garbage / wrong shape → parse_error.
+ * @param {"claims"|"ra"|"form"} kind
+ */
+function validateCsvShape(kind, parsed) {
+  if (!parsed.header.length && !parsed.rows.length) {
+    return { ok: true, parse_error: null };
+  }
+  const required =
+    kind === "ra"
+      ? RA_REQUIRED
+      : kind === "form"
+        ? FORM_REQUIRED
+        : kind === "history"
+          ? HISTORY_REQUIRED
+          : CLAIM_REQUIRED;
+  const missing = required.filter((h) => !parsed.header.includes(h));
+  if (missing.length) {
+    return {
+      ok: false,
+      parse_error: {
+        code: "CSV_HEADER",
+        kind,
+        message: `Garbage or wrong ${kind} CSV — missing required column(s): ${missing.join(", ")}. Refusing to audit.`,
+        missing,
+        header: parsed.header,
+      },
+    };
+  }
+  // Refuse rows that look like prose dump (single column, no commas in header path already covered)
+  if (parsed.header.length === 1 && parsed.rows.some((r) => Object.keys(r).length <= 1)) {
+    return {
+      ok: false,
+      parse_error: {
+        code: "CSV_SHAPE",
+        kind,
+        message: `Garbage ${kind} CSV — expected comma-separated columns, got a single field. Refusing to audit.`,
+        missing: required,
+        header: parsed.header,
+      },
+    };
+  }
+  return { ok: true, parse_error: null };
+}
+
+function normalizeClaim(row, index = 0) {
+  return {
+    id: row.claim_ref || row.id || `claim-${index + 1}`,
+    claim_ref: (row.claim_ref || "").trim(),
+    patient_key: (row.patient_key || "").trim().toUpperCase(),
+    physician_key: (row.physician_key || "").trim().toUpperCase(),
+    synthetic_hcn: (row.synthetic_hcn || "").trim().toUpperCase(),
+    // Optional locum columns (absent = "" = unknown, never guessed).
+    rendering_provider_key: (row.rendering_provider_key || "").trim().toUpperCase(),
+    billing_provider_key: (row.billing_provider_key || "").trim().toUpperCase(),
+    locum_flag: (row.locum_flag || "").trim().toUpperCase(),
+    // Optional FHO columns (absent = "" ; FHO detector is inert when neither
+    // time column is present in the CSV header — see runAudit).
+    start_time: (row.start_time || "").trim(),
+    stop_time: (row.stop_time || "").trim(),
+    category: (row.category || "").trim().toUpperCase(),
+    service_date: row.service_date || "",
+    service_code: (row.service_code || "").toUpperCase(),
+    dx_code: row.dx_code || "",
+    health_card_version: (row.health_card_version || "").toUpperCase(),
+    amount: row.amount || "",
+    status: (row.status || "").toUpperCase(),
+    note: row.note || "",
+    rejection_date: row.rejection_date || "",
+    // Set only by runAuditLive RAI enrichment (matched RA row) — "" otherwise.
+    rai_source: row.rai_source || "",
+    error_code: (row.error_code || "").toUpperCase(),
+  };
+}
+
+function normalizeHistoryRow(row, index = 0) {
+  return {
+    id: (row.claim_ref || `history-${index + 1}`).trim(),
+    claim_ref: (row.claim_ref || "").trim(),
+    patient_key: (row.patient_key || "").trim().toUpperCase(),
+    physician_key: (row.physician_key || "").trim().toUpperCase(),
+    service_date: row.service_date || "",
+    service_code: (row.service_code || "").toUpperCase(),
+  };
+}
+
+function isExpiredVersion(ver) {
+  if (!ver) return true;
+  if (ver === "EX" || ver === "ZZ" || ver === "00") return true;
+  if (!/^[A-Z]{2}$/.test(ver)) return true;
+  return false;
+}
+
+function mapFromErrorCode(code) {
+  const entry = ERROR_CODE_MAP[code];
+  if (!entry) {
+    return {
+      code,
+      plain: `Unrecognized error code ${code} (synthetic map — extend when pilot RA arrives).`,
+      fix: "Look up the code on the Claims Error Report / Schedule notes; do not invent a fix.",
+      queue: "doctor_approval",
+    };
+  }
+  return { code, ...entry };
+}
+
+/**
+ * Stale-date guard: only status O. Never flags S (settled) or other non-O.
+ */
+function staleGuard(claim, asOf) {
+  const status = (claim.status || "").toUpperCase();
+  if (status !== "O") {
+    return {
+      level: "none",
+      days_aged: null,
+      reason: status === "S" ? "settled_skip" : "non_O_skip",
+      first_submit_deadline: null,
+      days_to_first_submit: null,
+      first_submit_status: "unknown",
+      rai_deadline: null,
+      days_to_rai: null,
+      rai_status: "unknown",
+    };
+  }
+
+  const svc = parseYmd(claim.service_date);
+  if (!svc) {
+    return {
+      level: "none",
+      days_aged: null,
+      reason: "bad_service_date",
+      first_submit_deadline: null,
+      days_to_first_submit: null,
+      first_submit_status: "unknown",
+      rai_deadline: null,
+      days_to_rai: null,
+      rai_status: "unknown",
+    };
+  }
+
+  const daysAged = daysBetween(svc, asOf);
+  let level = "none";
+  if (daysAged >= STALE_RED_DAYS) level = "red";
+  else if (daysAged >= STALE_AMBER_DAYS) level = "amber";
+
+  const firstDeadline = addMonthsUtc(svc, FIRST_SUBMIT_MONTHS);
+  const daysToFirst = daysBetween(asOf, firstDeadline);
+
+  let raiDeadline = null;
+  let daysToRai = null;
+  const rej = parseYmd(claim.rejection_date);
+  if (rej) {
+    raiDeadline = addMonthsUtc(rej, RAI_MONTHS);
+    daysToRai = daysBetween(asOf, raiDeadline);
+  }
+
+  // Passed-status is decoupled from the 60/80 guard threshold: a deadline is
+  // "passed" only when asOf is strictly AFTER it (days remaining < 0).
+  const rai_status = !rej ? "unknown" : daysToRai < 0 ? "passed" : daysToRai === 0 ? "today" : "ahead";
+  const first_submit_status = daysToFirst < 0 ? "passed" : daysToFirst === 0 ? "today" : "ahead";
+
+  return {
+    level,
+    days_aged: daysAged,
+    reason: level === "none" ? "ok" : "aged_O",
+    first_submit_deadline: formatYmd(firstDeadline),
+    days_to_first_submit: daysToFirst,
+    first_submit_status,
+    rai_deadline: raiDeadline ? formatYmd(raiDeadline) : null,
+    days_to_rai: daysToRai,
+    rai_status,
+  };
+}
+
+/**
+ * A003 frequency: real prior-service check, never note wording.
+ * Priors come from (a) the claims-history input and (b) earlier A003 rows
+ * in the current claims file. Window: prior date within the 12 months
+ * before this claim (same-day earlier row in the same file also counts).
+ * Patient match is required (synthetic patient_key); physician must match
+ * when physician_key is present on both rows.
+ */
+function a003FrequencyFindings(claims, historyRows = []) {
+  const findings = [];
+  const history = (historyRows || []).map((r, i) =>
+    r && r.service_code !== undefined && r.patient_key !== undefined
+      ? r
+      : normalizeHistoryRow(r, i),
+  );
+  claims.forEach((c, i) => {
+    if (!String(c.service_code || "").startsWith("A003")) return;
+    if (!c.patient_key) return; // cannot match a patient — no fake flag
+    const svc = parseYmd(c.service_date);
+    if (!svc) return;
+    const windowStart = addMonthsUtc(svc, -A003_WINDOW_MONTHS);
+    const priors = [];
+    const physOk = (phys) =>
+      !c.physician_key ||
+      !phys ||
+      String(c.physician_key).trim().toUpperCase() === String(phys).trim().toUpperCase();
+    history.forEach((h) => {
+      if (!String(h.service_code || "").startsWith("A003")) return;
+      if (String(h.patient_key || "").trim().toUpperCase() !== String(c.patient_key || "").trim().toUpperCase() || !physOk(String(h.physician_key || "").trim().toUpperCase())) return;
+      const d = parseYmd(h.service_date);
+      if (!d || d.getTime() > svc.getTime()) return;
+      if (d.getTime() < windowStart.getTime()) return;
+      // Exclude only the literal same service (same ref AND same date)
+      // duplicated into history. A same-ref row on an earlier date is a
+      // real prior — excluding it made the flag depend on the prior
+      // row's ref field instead of patient/physician/date (tester bug).
+      if (c.claim_ref && h.claim_ref && c.claim_ref === h.claim_ref && d.getTime() === svc.getTime()) return;
+      priors.push({ source: "claims-history", date: h.service_date, ref: h.claim_ref || h.id });
+    });
+    claims.forEach((o, j) => {
+      if (j >= i && o.service_date !== c.service_date) return;
+      if (j === i) return;
+      if (!String(o.service_code || "").startsWith("A003")) return;
+      if (String(o.patient_key || "").trim().toUpperCase() !== String(c.patient_key || "").trim().toUpperCase() || !physOk(String(o.physician_key || "").trim().toUpperCase())) return;
+      const d = parseYmd(o.service_date);
+      if (!d || d.getTime() > svc.getTime()) return;
+      if (d.getTime() < windowStart.getTime()) return;
+      if (d.getTime() === svc.getTime() && j > i) return;
+      priors.push({ source: "current claims file", date: o.service_date, ref: o.id });
+    });
+    if (!priors.length) return;
+    priors.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const m = mapFromErrorCode("A003F");
+    findings.push({
+      claim_id: c.id,
+      check: "a003_frequency",
+      ...m,
+      detail: `prior A003 for patient ${c.patient_key} within ${A003_WINDOW_MONTHS} months: ${priors.map((p) => `${p.date} (${p.source}${p.ref ? `, ${p.ref}` : ""})`).join("; ")}`,
+      patient_key: c.patient_key,
+      prior_a003: priors,
+    });
+  });
+  return findings;
+}
+
+/** Original M0 rule checks, plus queue tags. History rows feed A003. */
+function m0Checks(claims, asOf, historyRows = [], availability = null) {
+  // availability (live rows only): column-wide absent field -> skip its check
+  // + explicit note collected by caller. null = CSV path, unchanged behaviour.
+  const _skip = (field) => availability != null && !availability[field];
+  const findings = [];
+  const byVisit = new Map();
+
+  // K300+K301 grouping: same patient + same day, regardless of note wording.
+  // patient_key absent on a row -> group by date only (detail says so).
+  claims.forEach((c, i) => {
+    const key = c.patient_key
+      ? `patient:${c.patient_key}|${c.service_date}`
+      : `date-only:${c.service_date}`;
+    if (!byVisit.has(key)) byVisit.set(key, []);
+    byVisit.get(key).push({ ...c, _i: i });
+  });
+
+  claims.forEach((c, i) => {
+    if (!_skip("health_card_version") && isExpiredVersion(c.health_card_version)) {
+      const m = mapFromErrorCode("EH2");
+      findings.push({
+        claim_id: c.id,
+        check: "expired_version",
+        ...m,
+        detail: `version=${c.health_card_version || "(empty)"}`,
+      });
+    }
+
+    // Synthetic health-number FORMAT check (VH1). Only fires on a non-empty
+    // synthetic_hcn that breaks the labelled synthetic pattern; blank or
+    // absent column = not checked (see spec). Never validate real HCNs here.
+    if (c.synthetic_hcn && !/^SYN\d{4}$/.test(c.synthetic_hcn)) {
+      const m = mapFromErrorCode("VH1");
+      findings.push({
+        claim_id: c.id,
+        check: "invalid_synthetic_hcn",
+        ...m,
+        detail: `synthetic_hcn=${c.synthetic_hcn} (synthetic only; expected pattern SYN####)`,
+        synthetic_hcn: c.synthetic_hcn,
+      });
+    }
+
+    // Amount sanity (AMT1): blank, non-numeric, or negative amounts flag
+    // (moa_safe). Stated rule: an optional leading $ and thousands commas
+    // are accepted; decimals optional ('85', '34.70' pass); zero passes
+    // (numeric); negatives flag — credit/reversal rows are out of scope
+    // for this prototype and must not pass silently.
+    {
+      const rawAmt = String(c.amount ?? "").trim();
+      const squished = rawAmt.replace(/^\$/, "").replace(/,/g, "");
+      let amtProblem = null;
+      if (!rawAmt) amtProblem = "blank";
+      else if (!/^-?\d+(\.\d+)?$/.test(squished)) amtProblem = "non_numeric";
+      else if (squished.startsWith("-")) amtProblem = "negative";
+      if (!_skip("amount") && amtProblem) {
+        const m = mapFromErrorCode("AMT1");
+        findings.push({
+          claim_id: c.id,
+          check: "invalid_amount",
+          ...m,
+          detail: `amount=${rawAmt || "(blank)"} (${amtProblem})`,
+          amount_problem: amtProblem,
+        });
+      }
+    }
+
+    // G538/G538A (other immunizing agents) are payable without a dx: MOH INFOBulletin 251001
+    // (issued 2025-10-01) — exempt from the missing-dx check. All other codes unchanged.
+    const dxExempt = /^G538A?$/.test(String(c.service_code || "").trim());
+    if (!_skip("dx_code") && !c.dx_code && !dxExempt) {
+      const m = mapFromErrorCode("DX0");
+      findings.push({
+        claim_id: c.id,
+        check: "missing_dx",
+        ...m,
+        detail: "dx_code empty",
+      });
+    }
+
+    const hasK013Times =
+      /start\s*[:=]\s*\d/i.test(c.note) && /stop\s*[:=]\s*\d/i.test(c.note);
+    if (!_skip("note") && c.service_code.startsWith("K013") && !hasK013Times) {
+      const m = mapFromErrorCode("K013T");
+      findings.push({
+        claim_id: c.id,
+        check: "k013_times",
+        ...m,
+        detail: "K013 without start/stop times in note field",
+      });
+    }
+
+    const stale = staleGuard(c, asOf);
+    // M0 used >90; M1 uses 60/80 via staleGuard — surface as finding when amber/red
+    if (!_skip("service_date") && !_skip("status") && (stale.level === "amber" || stale.level === "red")) {
+      const m = mapFromErrorCode("VJ7");
+      // Wording follows computed deadline status, NOT the guard threshold:
+      // "passed" only when asOf is strictly after that deadline.
+      const raiNote =
+        stale.rai_status === "passed"
+          ? `RAI deadline has passed (${stale.rai_deadline}, ${-stale.days_to_rai}d ago).`
+          : stale.rai_status === "today"
+            ? `RAI deadline is today (${stale.rai_deadline}).`
+            : stale.rai_status === "ahead"
+              ? `RAI deadline still ahead (${stale.rai_deadline}, ${stale.days_to_rai}d remaining) — guard threshold reached, window not closed.`
+              : "RAI deadline unknown (no rejection date) — stale guard only, no deadline-passed claim.";
+      const firstNote =
+        stale.first_submit_status === "passed"
+          ? "3-month first-submit deadline has passed."
+          : stale.first_submit_status === "today"
+            ? "3-month first-submit deadline is today."
+            : `3-month first-submit deadline still ahead (${stale.days_to_first_submit}d remaining).`;
+      findings.push({
+        claim_id: c.id,
+        check: "stale_guard",
+        code: "VJ7",
+        plain: `${m.plain} ${raiNote} ${firstNote}`,
+        fix: `${m.fix} Chip=${stale.level}; aged ${stale.days_aged}d; 3-mo deadline ${stale.first_submit_deadline} (${stale.days_to_first_submit}d); RAI deadline ${stale.rai_deadline ?? "n/a"}. ${raiNote}`,
+        queue: stale.level === "red" ? "doctor_approval" : "moa_safe",
+        detail: JSON.stringify(stale),
+        stale,
+      });
+    }
+  });
+
+  for (const [key, group] of byVisit) {
+    const codes = new Set(group.map((g) => g.service_code.slice(0, 4)));
+    if (codes.has("K300") && codes.has("K301")) {
+      const m = mapFromErrorCode("K3X");
+      group.forEach((g) => {
+        if (g.service_code.startsWith("K300") || g.service_code.startsWith("K301")) {
+          findings.push({
+            claim_id: g.id,
+            check: "k300_k301",
+            ...m,
+            detail: `same patient + same day (${key}) has both K300 and K301 — ${RULE_SOURCES.K300_K301}`,
+          });
+        }
+      });
+    }
+  }
+
+  findings.push(...a003FrequencyFindings(claims, historyRows));
+
+  // F18 claim scrub: duplicate full service_code on same claim/visit
+  findings.push(...claimDuplicateFindings(claims));
+
+  return findings;
+}
+
+/**
+ * F18 — duplicate service codes on the same claim/visit (claim scrub).
+ * Groups by claim_ref/id when shared across rows, else service_date|note.
+ */
+function claimDuplicateFindings(claims) {
+  const findings = [];
+  const byClaim = new Map();
+
+  claims.forEach((c, i) => {
+    const sharedId =
+      c.claim_ref || (c.id && !String(c.id).startsWith("claim-") ? c.id : null);
+    const key =
+      sharedId ||
+      (c.patient_key
+        ? `patient:${c.patient_key}|${c.service_date}`
+        : `${c.service_date}|${c.note}`);
+    if (!byClaim.has(key)) byClaim.set(key, []);
+    byClaim.get(key).push({ ...c, _i: i });
+  });
+
+  for (const [key, group] of byClaim) {
+    const counts = new Map();
+    group.forEach((g) => {
+      const code = g.service_code;
+      if (!code) return;
+      if (!counts.has(code)) counts.set(code, []);
+      counts.get(code).push(g);
+    });
+    for (const [code, rows] of counts) {
+      if (rows.length < 2) continue;
+      const m = mapFromErrorCode("DUP");
+      // one finding per duplicated code (not per row spam)
+      findings.push({
+        claim_id: rows[0].id,
+        check: "claim_duplicate_code",
+        ...m,
+        detail: `${code} ×${rows.length} on claim/visit key=${key}`,
+        duplicate_code: code,
+        duplicate_count: rows.length,
+      });
+    }
+  }
+  return findings;
+}
+
+/**
+ * F18 — billing-form integrity: duplicate service_code within the same form_name.
+ */
+function formIntegrityFindings(formRows) {
+  const findings = [];
+  const byForm = new Map();
+
+  formRows.forEach((raw, i) => {
+    const form_name = (raw.form_name || "unnamed").trim();
+    const service_code = (raw.service_code || "").toUpperCase().trim();
+    const display_order = (raw.display_order || "").trim();
+    if (!byForm.has(form_name)) byForm.set(form_name, []);
+    byForm.get(form_name).push({ form_name, service_code, display_order, _i: i });
+  });
+
+  for (const [form_name, rows] of byForm) {
+    const counts = new Map();
+    rows.forEach((r) => {
+      if (!r.service_code) return;
+      if (!counts.has(r.service_code)) counts.set(r.service_code, []);
+      counts.get(r.service_code).push(r);
+    });
+    for (const [code, hits] of counts) {
+      if (hits.length < 2) continue;
+      const m = mapFromErrorCode("FORMDUP");
+      findings.push({
+        claim_id: `form:${form_name}`,
+        check: "form_duplicate_code",
+        ...m,
+        detail: `${form_name}: ${code} listed ${hits.length} times (orders ${hits
+          .map((h) => h.display_order || "?")
+          .join(",")})`,
+        duplicate_code: code,
+        duplicate_count: hits.length,
+        form_name,
+      });
+    }
+  }
+  return findings;
+}
+
+function ingestRaRows(rows, asOf) {
+  return rows.map((raw, i) => {
+    const claim = normalizeClaim(raw, i);
+    const code = claim.error_code;
+    const mapped = code
+      ? mapFromErrorCode(code)
+      : {
+          code: "",
+          plain: "No error_code on RA row.",
+          fix: "Add error_code from Claims Error Report.",
+          queue: "moa_safe",
+        };
+    const stale = staleGuard(claim, asOf);
+    const s35 = S35_ROUTINE_CODES.includes(code);
+    return {
+      claim,
+      mapped,
+      stale,
+      s35_routine: s35,
+      s35_note: s35
+        ? "Routine S35 code — auto-settle PARKED until pilot; leave in informational list."
+        : null,
+    };
+  });
+}
+
+function splitQueues(findings) {
+  const moa_safe = [];
+  const doctor_approval = [];
+  const informational = [];
+  for (const f of findings) {
+    if (f.queue === "moa_safe") moa_safe.push(f);
+    else if (f.queue === "doctor_approval") doctor_approval.push(f);
+    else informational.push(f);
+  }
+  return { moa_safe, doctor_approval, informational };
+}
+
+/**
+ * Full read-only audit run.
+ * @param {{ claimsText?: string, raText?: string, asOf?: string|Date }} opts
+ */
+function emptyAudit(asOf, parse_error) {
+  return {
+    as_of: formatYmd(asOf),
+    ok: false,
+    parse_error,
+    claim_count: 0,
+    ra_count: 0,
+    form_count: 0,
+    history_count: 0,
+    locum_epa: {
+      findings: [],
+      classifications: [],
+      orphan_ra: [],
+      counts: { claims: 0, ra_rows: 0, locum_epa_shadow: 0, epa_non_locum: 0, epa_locum_same_provider: 0, epa_locum_provider_unknown: 0, epa_ra_orphan: 0, findings: 0 },
+      unverified: [],
+    },
+    fho: { findings: [], counts: { fho_cap_over: 0, fho_missing_times: 0, fho_invalid_times: 0, fho_overlap: 0, fho_no_dummy_linkage: 0 }, total: 0 },
+    fee_currency: { findings: [], counts: { fee_amount_mismatch: 0, schedule_codes: 0 }, schedule: [] },
+    dx_rules: { findings: [], controls: { missing_dx_deferred: 0, valid_pairing_pass: 0, no_rule_silent: 0 }, counts: { dx_incompatible: 0 } },
+    reconciliation: {
+      claims: [],
+      ra_only: [],
+      duplicate_ra_refs: [],
+      duplicate_claim_refs: [],
+      counts: { matched: 0, missing_from_ra: 0, ra_with_no_claim: 0, unmatched: 0 },
+    },
+    source: { claims: "csv", ra: "file" },
+    field_availability: null,
+    unavailable_notes: [],
+    input_warnings: [],
+    rule_sources: RULE_SOURCES,
+    claims: [],
+    findings: [],
+    queues: { moa_safe: [], doctor_approval: [], informational: [] },
+    stale_chips: [],
+    f18: { claim_dups: 0, form_dups: 0 },
+    parked: [
+      "live B→O invoice write-back",
+      "MCEDT upload / credential handling",
+      "real clinic RA files",
+      "S35 auto-settle apply",
+      "one-click apply fixes",
+      "billing-form lock / one-click DB restore (F18 full)",
+    ],
+  };
+}
+
+/**
+ * Claims-vs-RA reconciliation by exact claim_ref match only.
+ * - matched: an RA row carries this claim's claim_ref
+ * - missing-from-RA: RA rows were supplied but none match this claim
+ * - unmatched: no RA rows supplied at all (cannot claim either way)
+ * - ra_with_no_claim: RA row whose claim_ref matches no claim row
+ * Synthetic refs that match nothing stay unmatched — never invented matches.
+ */
+function reconcileClaimsRa(claims, raRows) {
+  const raByRef = new Map();
+  (raRows || []).forEach((raw, i) => {
+    const r = normalizeClaim(raw, i);
+    const ref = (raw.claim_ref || r.claim_ref || "").trim();
+    if (!ref) return;
+    if (!raByRef.has(ref)) raByRef.set(ref, []);
+    raByRef.get(ref).push(r);
+  });
+  const explicitRefs = new Set(
+    claims.map((c) => (c.claim_ref || "").trim()).filter(Boolean),
+  );
+  const perClaim = claims.map((c) => {
+    const refs = c.claim_ref ? raByRef.get(c.claim_ref) || [] : [];
+    const ra_status = refs.length
+      ? "matched"
+      : raRows && raRows.length
+        ? "missing-from-RA"
+        : "unmatched";
+    // Date/code are validation fields only: a ref match with different
+    // service_date/service_code stays matched-by-ref but is flagged.
+    const mismatches = [];
+    if (refs.length) {
+      const ra = refs[0];
+      if (ra.service_date && c.service_date && ra.service_date !== c.service_date)
+        mismatches.push(`service_date claim=${c.service_date} ra=${ra.service_date}`);
+      if (ra.service_code && c.service_code && ra.service_code !== c.service_code)
+        mismatches.push(`service_code claim=${c.service_code} ra=${ra.service_code}`);
+    }
+    return {
+      claim_id: c.id,
+      claim_ref: c.claim_ref || "",
+      patient_key: c.patient_key || "",
+      service_date: c.service_date,
+      service_code: c.service_code,
+      ra_status,
+      join_quality: !refs.length ? "none" : mismatches.length ? "ref_only_mismatch" : "exact",
+      mismatches,
+      ra_refs: refs.map((r) => r.id),
+    };
+  });
+  const ra_only = [...raByRef.entries()]
+    .filter(([ref]) => !explicitRefs.has(ref))
+    .map(([ref, rows]) => ({
+      claim_ref: ref,
+      ra_status: "ra-with-no-claim",
+      service_date: rows[0]?.service_date || "",
+      service_code: rows[0]?.service_code || "",
+      error_code: rows[0]?.error_code || "",
+      ra_refs: rows.map((r) => r.id),
+    }));
+  const duplicate_ra_refs = [...raByRef.entries()]
+    .filter(([, rows]) => rows.length > 1)
+    .map(([claim_ref, rows]) => ({
+      claim_ref,
+      ra_count: rows.length,
+      error_codes: rows.map((r) => r.error_code || ""),
+    }));
+  const claimRefCounts = new Map();
+  claims.forEach((c) => {
+    if (!c.claim_ref) return;
+    claimRefCounts.set(c.claim_ref, (claimRefCounts.get(c.claim_ref) || 0) + 1);
+  });
+  const duplicate_claim_refs = [...claimRefCounts.entries()]
+    .filter(([, n]) => n > 1)
+    .map(([claim_ref, claim_count]) => ({ claim_ref, claim_count }));
+  return {
+    claims: perClaim,
+    ra_only,
+    duplicate_ra_refs,
+    duplicate_claim_refs,
+    counts: {
+      matched: perClaim.filter((c) => c.ra_status === "matched").length,
+      missing_from_ra: perClaim.filter((c) => c.ra_status === "missing-from-RA").length,
+      ra_with_no_claim: ra_only.length,
+      unmatched: perClaim.filter((c) => c.ra_status === "unmatched").length,
+    },
+  };
+}
+
+/** Synthetic EPA token only — UNVERIFIED as a real RA error code. Override via opts.epaErrorCodes. */
+const DEFAULT_EPA_ERROR_CODES = Object.freeze(["EPA"]);
+
+const _isLocumFlag = (v) => ["Y", "YES", "TRUE", "1"].includes(String(v || "").trim().toUpperCase());
+
+/**
+ * Locum shadow-billing EPA detector (integrated from locum-epa-detector.mjs;
+ * see locum-epa-spec.md for sources + UNVERIFIED list). Exact claim_ref join
+ * only; no fuzzy matching; absent locum columns = unknown, never guessed.
+ * Finding only for: EPA-class RA + locum claim with rendering != billing
+ * provider (both present). Other EPA rows land in named buckets.
+ */
+function detectLocumEpaFromRows(claimRows = [], raRows = [], opts = {}) {
+  const epaCodes = new Set(
+    (opts.epaErrorCodes || DEFAULT_EPA_ERROR_CODES).map((c) => String(c).trim().toUpperCase()),
+  );
+  const claims = (claimRows || []).map((r, i) => normalizeClaim(r, i));
+  const claimByRef = new Map();
+  claims.forEach((c) => {
+    if (!c.claim_ref) return;
+    if (!claimByRef.has(c.claim_ref)) claimByRef.set(c.claim_ref, []);
+    claimByRef.get(c.claim_ref).push(c);
+  });
+  const findings = [];
+  const classifications = [];
+  const orphan_ra = [];
+  (raRows || []).forEach((raw, i) => {
+    const ra = normalizeClaim(raw, i);
+    const code = String(raw.error_code || ra.error_code || "").trim().toUpperCase();
+    if (!epaCodes.has(code)) return;
+    const ref = String(raw.claim_ref || ra.claim_ref || "").trim();
+    const matched = ref ? claimByRef.get(ref) || [] : [];
+    if (!matched.length) {
+      const entry = {
+        claim_ref: ref,
+        classification: "epa_ra_orphan",
+        error_code: code,
+        service_date: ra.service_date,
+        service_code: ra.service_code,
+        detail: "EPA-class RA row matches no claim by exact claim_ref (consistent with reconciliation ra_only)",
+      };
+      orphan_ra.push(entry);
+      classifications.push(entry);
+      return;
+    }
+    const c = matched[0];
+    let classification;
+    if (!_isLocumFlag(c.locum_flag)) classification = "epa_non_locum";
+    else if (!c.rendering_provider_key || !c.billing_provider_key) classification = "epa_locum_provider_unknown";
+    else if (c.rendering_provider_key !== c.billing_provider_key) classification = "locum_epa_shadow";
+    else classification = "epa_locum_same_provider";
+    const entry = {
+      claim_id: c.id,
+      claim_ref: ref,
+      classification,
+      error_code: code,
+      service_date: c.service_date,
+      service_code: c.service_code,
+      patient_key: c.patient_key,
+      rendering_provider_key: c.rendering_provider_key,
+      billing_provider_key: c.billing_provider_key,
+      locum_flag: c.locum_flag,
+      detail:
+        classification === "locum_epa_shadow"
+          ? `EPA-class rejection on locum claim rendered by ${c.rendering_provider_key} billed under ${c.billing_provider_key}`
+          : `EPA-class rejection classified ${classification} (not a locum shadow finding)`,
+    };
+    classifications.push(entry);
+    if (classification === "locum_epa_shadow") {
+      const m = mapFromErrorCode("EPA");
+      findings.push({
+        ...entry,
+        check: "locum_epa_shadow",
+        code,
+        plain: m.plain,
+        fix: m.fix,
+        fix_suggested: m.fix,
+        queue: "doctor_approval",
+      });
+    }
+  });
+  const count = (name) => classifications.filter((x) => x.classification === name).length;
+  return {
+    findings,
+    classifications,
+    orphan_ra,
+    counts: {
+      claims: claims.length,
+      ra_rows: (raRows || []).length,
+      locum_epa_shadow: count("locum_epa_shadow"),
+      epa_non_locum: count("epa_non_locum"),
+      epa_locum_same_provider: count("epa_locum_same_provider"),
+      epa_locum_provider_unknown: count("epa_locum_provider_unknown"),
+      epa_ra_orphan: orphan_ra.length,
+      findings: findings.length,
+    },
+    unverified: [
+      "real RA error_code value(s) for EPA rejections (default token 'EPA' is synthetic/configurable)",
+      "exact resubmit path (correct billing vs group provider) per payer rules",
+    ],
+  };
+}
+
+function detectLocumEpa({ claimsText = "", raText = "", epaErrorCodes } = {}) {
+  return detectLocumEpaFromRows(parseCsv(claimsText).rows, parseCsv(raText).rows, { epaErrorCodes });
+}
+
+/* ------------------------------------------------------------------ *
+ * FHO+ hourly-code detector — ported 2026-12-09 from
+ * fho-chronometer/detector.mjs (Probe PASS; engine copy is now the
+ * integrated source, standalone stays as reference and may diverge).
+ * Rules: 14h/physician/day cap (rejected in full), 15-min grid.
+ * UNVERIFIED config (overlap, dummy linkage) stays OFF — emits nothing.
+ * Caller must pass [] when no start_time/stop_time columns are present
+ * (detectors inert on absent columns, like locum columns).
+ * ------------------------------------------------------------------ */
+const FHO_Q_CODES = Object.freeze(["Q310", "Q311", "Q312", "Q313"]);
+const FHO_DAILY_CAP_MINUTES = 14 * 60;
+const FHO_TIME_INCREMENT_MINUTES = 15;
+
+function fhoParseHhMm(value) {
+  if (!value || typeof value !== "string") return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return hh * 60 + mm;
+}
+
+function _fhoDurationMinutes(c) {
+  const s = fhoParseHhMm(c.start_time);
+  const t = fhoParseHhMm(c.stop_time);
+  if (s === null || t === null || t === s) return null;
+  let diff = t - s;
+  if (diff < 0) diff += 24 * 60;
+  return diff;
+}
+
+function _fhoIsQRow(c) {
+  const cat = (c.category || c.service_code || "").toUpperCase().trim();
+  return FHO_Q_CODES.includes(cat);
+}
+
+/** FHO detector over normalized claims. Returns engine-shaped findings + counts. */
+function detectFhoClaims(claims = []) {
+  const findings = [];
+  const counts = { fho_cap_over: 0, fho_missing_times: 0, fho_invalid_times: 0, fho_overlap: 0, fho_no_dummy_linkage: 0 };
+  // Missing/invalid times (module semantics, incl. stop==start -> INVALID)
+  claims.forEach((c) => {
+    if (!_fhoIsQRow(c)) return;
+    const s = fhoParseHhMm(c.start_time);
+    const t = fhoParseHhMm(c.stop_time);
+    const cat = c.category || c.service_code;
+    if (s === null || t === null) {
+      const m = mapFromErrorCode("FHO_MISSING_TIMES");
+      counts.fho_missing_times++;
+      findings.push({
+        claim_id: c.id, check: "fho_missing_times", code: "FHO_MISSING_TIMES",
+        plain: m.plain, fix: m.fix, queue: m.queue, severity: "error",
+        detail: `Q-code ${cat} missing/invalid start/stop time (${c.start_time || "?"}-${c.stop_time || "?"}); cannot compute 15-min increment.`,
+        rule_source: RULE_SOURCES.FHO_MISSING_TIMES, category: cat, service_date: c.service_date,
+      });
+    } else if (t === s || _fhoDurationMinutes(c) % FHO_TIME_INCREMENT_MINUTES !== 0) {
+      const m = mapFromErrorCode("FHO_INVALID_TIMES");
+      counts.fho_invalid_times++;
+      findings.push({
+        claim_id: c.id, check: "fho_invalid_times", code: "FHO_INVALID_TIMES",
+        plain: m.plain, fix: m.fix, queue: m.queue, severity: "error",
+        detail: t === s
+          ? `Q-code ${cat} stop==start (${c.start_time}-${c.stop_time}); zero-length claim treated as invalid, not 0 min or 24h.`
+          : `Q-code ${cat} times not 15-min aligned (${c.start_time}-${c.stop_time}).`,
+        rule_source: RULE_SOURCES.FHO_MISSING_TIMES, category: cat, service_date: c.service_date,
+      });
+    }
+  });
+  // Daily cap per physician (untimed/invalid rows excluded from sum)
+  const byPhysDate = new Map();
+  claims.forEach((c) => {
+    if (!_fhoIsQRow(c) || !c.physician_key || !c.service_date) return;
+    if (!(c.start_time || c.stop_time)) return;
+    const dur = _fhoDurationMinutes(c);
+    if (dur === null) return;
+    const key = `${c.physician_key}|${c.service_date}`;
+    if (!byPhysDate.has(key)) byPhysDate.set(key, { rows: [], total: 0 });
+    byPhysDate.get(key).rows.push(c);
+    byPhysDate.get(key).total += dur;
+  });
+  for (const [key, info] of byPhysDate.entries()) {
+    if (info.total <= FHO_DAILY_CAP_MINUTES) continue;
+    const [phys, date] = key.split("|");
+    const m = mapFromErrorCode("FHO_CAP_OVER");
+    info.rows.forEach((c) => {
+      counts.fho_cap_over++;
+      findings.push({
+        claim_id: c.id, check: "fho_cap_over", code: "FHO_CAP_OVER",
+        plain: m.plain, fix: m.fix, queue: m.queue, severity: "error",
+        detail: `Q310-Q313 daily total ${info.total} min on ${date} for physician ${phys} exceeds cap ${FHO_DAILY_CAP_MINUTES} min. Submission rejected IN FULL.`,
+        rule_source: RULE_SOURCES.FHO_CAP, physician_key: phys, service_date: date,
+        total_minutes: info.total, cap_minutes: FHO_DAILY_CAP_MINUTES,
+      });
+    });
+  }
+  return {
+    findings,
+    counts,
+    total: findings.length,
+    config: { overlap_rule_sourced: false, require_dummy_patient_linkage: false },
+    rule_sources: { cap: RULE_SOURCES.FHO_CAP, time_increment: RULE_SOURCES.FHO_TIME_INCREMENT, missing_times: RULE_SOURCES.FHO_MISSING_TIMES },
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Dx-rule detector — ported 2026-12-09 from code-scalpel/dx-rules
+ * (Probe PASS B1-B4; engine copy is now the integrated source,
+ * standalone stays as reference and may diverge).
+ * CASE SENSITIVITY (Code Scalpel semantics, integrated as-is): the
+ * standalone detector trims only — codes are case-SENSITIVE there.
+ * To preserve that, this port runs on RAW claim rows (un-normalized),
+ * NOT on normalizeClaim output (which uppercases service_code).
+ * So 'g538' lowercase does NOT match 'G538' here. UI/legend must
+ * state this; do not silently "fix" it.
+ * Missing dx defers to existing DX0 (no double-flag); unknown dx silent.
+ * ------------------------------------------------------------------ */
+const DX_RULES = Object.freeze([
+  {
+    service_code: "G538",
+    dx_code: "489",
+    problem_type: "clinic_dx_list_gap",
+    message: "RSV immunization (G538/G538A) with dx 489: the clinic's diagnostic code list may not include 489 yet. This is a list gap, NOT a claim error. MOH INFOBulletin 251001 (issued 2025-10-01) asks for dx 489 with G538A, and a dx is not required for G538A payment.",
+    source_citation: "clinic user reports (developer-handoff.md group evidence: 'RSV vaccination: G538 + new diagnostic code 489 ... not on our diagnostic code list'); MOH check 2026-12-16: INFOBulletin 251001 (ontario.ca, issued 2025-10-01, updated 2025-10-07) and INFOBulletin 260314 (issued 2026-03-13) list 489 as a valid RSV dx, so the 'error' reading is contradicted",
+    verified: "tester-reported",
+    schedule_status: "contradicted-by-moh-bulletin-251001",
+  },
+]);
+const DX_VALID_PAIRINGS = Object.freeze([
+  { service_code: "A007A", dx_code: "780" },
+  { service_code: "K013A", dx_code: "300" },
+  { service_code: "K030A", dx_code: "250" },
+]);
+
+/** Dx detector over RAW rows (case-sensitive, trim-only). normalizedClaims only supplies claim ids by index. */
+function detectDxRules(rawRows = [], normalizedClaims = []) {
+  const findings = [];
+  const controls = { missing_dx_deferred: 0, valid_pairing_pass: 0, no_rule_silent: 0 };
+  // A rule on a bare service code also covers its 'A' suffix form (G538 and G538A are the same service).
+  const byPair = new Map();
+  DX_RULES.forEach((r) => {
+    byPair.set(`${r.service_code}|${r.dx_code}`, r);
+    if (!r.service_code.endsWith("A")) byPair.set(`${r.service_code}A|${r.dx_code}`, r);
+  });
+  const valid = new Set(DX_VALID_PAIRINGS.map((v) => `${v.service_code}|${v.dx_code}`));
+  (rawRows || []).forEach((row, i) => {
+    const service = row?.service_code == null ? "" : String(row.service_code).trim();
+    const dx = row?.dx_code == null ? "" : String(row.dx_code).trim();
+    if (!service) { controls.no_rule_silent++; return; }
+    if (!dx) { controls.missing_dx_deferred++; return; } // DX0 owns this — no duplicate
+    const key = `${service}|${dx}`;
+    const rule = byPair.get(key);
+    if (rule) {
+      const m = mapFromErrorCode("DXG538");
+      findings.push({
+        claim_id: normalizedClaims[i]?.id || `claim-${i + 1}`,
+        check: "dx_incompatible", code: "DXG538",
+        plain: m.plain, fix: m.fix, queue: m.queue,
+        detail: rule.message,
+        problem_type: rule.problem_type,
+        service_code: service, dx_code: dx,
+        source_citation: rule.source_citation,
+        verified: rule.verified,
+        schedule_status: rule.schedule_status,
+      });
+      return;
+    }
+    if (valid.has(key)) { controls.valid_pairing_pass++; return; }
+    controls.no_rule_silent++;
+  });
+  return { findings, controls, counts: { dx_incompatible: findings.length } };
+}
+
+/**
+ * F19 lab slice — fee-schedule currency (read-only check, inert by default).
+ * Compares each claim's numeric amount to the supplied schedule fee for its
+ * service_code. No schedule supplied -> no findings (sample stays unchanged).
+ * Fees are NEVER hard-coded: every schedule row must arrive via input and its
+ * source_citation is carried into findings verbatim. Non-numeric claim
+ * amounts are skipped here (AMT1 owns them). Schedule rows with
+ * non-numeric fees are skipped silently (counted out of schedule_codes).
+ */
+function feeCurrencyFindings(claims = [], scheduleRows = []) {
+  const schedule = [];
+  const byCode = new Map();
+  for (const row of scheduleRows || []) {
+    const code = String(row?.service_code ?? "").trim().toUpperCase();
+    const rawFee = String(row?.fee ?? "").trim().replace(/^\$/, "").replace(/,/g, "");
+    if (!code || !/^-?\d+(\.\d+)?$/.test(rawFee)) continue;
+    const entry = {
+      service_code: code,
+      fee: rawFee,
+      source_citation: String(row?.source_citation ?? "").trim(),
+    };
+    schedule.push(entry);
+    if (!byCode.has(code)) byCode.set(code, entry);
+  }
+  const findings = [];
+  if (byCode.size) {
+    const m = mapFromErrorCode("FEE1");
+    for (const c of claims || []) {
+      const sched = byCode.get((c.service_code || "").toUpperCase());
+      if (!sched) continue;
+      const rawAmt = String(c.amount ?? "").trim().replace(/^\$/, "").replace(/,/g, "");
+      if (!/^-?\d+(\.\d+)?$/.test(rawAmt) || rawAmt.startsWith("-")) continue;
+      const amtCents = Math.round(parseFloat(rawAmt) * 100);
+      const feeCents = Math.round(parseFloat(sched.fee) * 100);
+      if (amtCents === feeCents) continue;
+      findings.push({
+        claim_id: c.id,
+        check: "fee_amount_mismatch",
+        code: "FEE1",
+        plain: m.plain,
+        fix: m.fix,
+        queue: m.queue,
+        detail: `service=${c.service_code} claim_amount=${rawAmt} schedule_fee=${sched.fee} source_citation=${sched.source_citation || "(none supplied)"}`,
+        schedule_fee: sched.fee,
+        claim_amount: rawAmt,
+        source_citation: sched.source_citation,
+      });
+    }
+  }
+  return {
+    findings,
+    counts: { fee_amount_mismatch: findings.length, schedule_codes: schedule.length },
+    schedule,
+  };
+}
+
+/**
+ * Shared core for CSV (runAudit) and live (runAuditLive) paths.
+ * Rows are RAW row objects (CSV-parsed or mapper-supplied, stringified by
+ * the live wrapper). fieldAvailability=null means CSV: every check runs
+ * exactly as before. When supplied (live), column-wide absent fields gate
+ * their checks explicitly (see m1-live-adapter-spec.md gap table) and
+ * unavailable_notes say so — fields are never guessed.
+ */
+function runAuditRows(coreOpts = {}) {
+  const asOf =
+    coreOpts.asOf instanceof Date
+      ? coreOpts.asOf
+      : parseYmd(coreOpts.asOf) || parseYmd("2026-12-09") || new Date();
+  const claimRows = coreOpts.claimRows || [];
+  const raRows = coreOpts.raRows || [];
+  const formRows = coreOpts.formRows || [];
+  const _rawHistory = coreOpts.historyRows || [];
+  const fieldAvailability = coreOpts.fieldAvailability ?? null;
+  const unavailable_notes = [];
+  if (fieldAvailability) {
+    if (!fieldAvailability.health_card_version) unavailable_notes.push("expired_version check skipped: health_card_version unavailable in live rows (not guessed)");
+    if (!fieldAvailability.dx_code) unavailable_notes.push("missing_dx check skipped: dx_code unavailable in live rows (not guessed)");
+    if (!fieldAvailability.amount) unavailable_notes.push("invalid_amount check skipped: amount unavailable in live rows (not guessed)");
+    if (!fieldAvailability.note) unavailable_notes.push("K013 times check skipped: note unavailable in live rows (not guessed)");
+    if (!fieldAvailability.service_date || !fieldAvailability.status) unavailable_notes.push("stale_guard skipped: service_date/status unavailable in live rows (not guessed)");
+    if (!fieldAvailability.claim_ref) unavailable_notes.push("reconciliation inert: claim_ref unavailable in live rows (not guessed)");
+  }
+  if (coreOpts.reconInertReason) unavailable_notes.push(coreOpts.reconInertReason);
+  const claims = claimRows.map((r, i) => normalizeClaim(r, i));
+  // RAI enrichment (both paths): a matched RA row (EXACT claim_ref) carrying
+  // a rejection_date populates rejection_date on the normalized claim,
+  // labelled rai_source="ra-file". Near-miss refs never enrich; absent
+  // stays "" -> rai_deadline null (stated, not faked). Live wrapper already
+  // enriches raw rows; this covers the CSV path identically.
+  if (raRows.length) {
+    const _rejByRef = new Map();
+    for (const _r of raRows) {
+      const _ref = (_r.claim_ref || "").trim();
+      if (_ref && _r.rejection_date && !_rejByRef.has(_ref)) _rejByRef.set(_ref, String(_r.rejection_date));
+    }
+    for (const _c of claims) {
+      if (!_c.rejection_date && _c.claim_ref && _rejByRef.has(_c.claim_ref)) {
+        _c.rejection_date = _rejByRef.get(_c.claim_ref);
+        _c.rai_source = "ra-file";
+      }
+    }
+  }
+  const history = _rawHistory.map((r, i) => normalizeHistoryRow(r, i));
+  const m0Findings = m0Checks(claims, asOf, history, fieldAvailability);
+  const formFindings = formIntegrityFindings(formRows);
+  const raIngest = ingestRaRows(raRows, asOf);
+
+  const raFindings = raIngest.map((r) => ({
+    claim_id: r.claim.id,
+    check: "ra_ingest",
+    code: r.mapped.code,
+    plain: r.mapped.plain,
+    fix: r.s35_note || r.mapped.fix,
+    queue: r.s35_routine ? "informational" : r.mapped.queue,
+    detail: `RA ${r.mapped.code} on ${r.claim.service_date}`,
+    stale: r.stale,
+  }));
+
+  const locumEpa = detectLocumEpaFromRows(claimRows, raRows, {
+    epaErrorCodes: coreOpts.epaErrorCodes,
+  });
+  // FHO inert when neither time column is present (absent = unknown).
+  const _hasFhoTimeCols =
+    coreOpts.hasFhoTimeCols !== undefined
+      ? coreOpts.hasFhoTimeCols
+      : claimRows.some((r) => r && ("start_time" in r || "stop_time" in r));
+  const fho = detectFhoClaims(_hasFhoTimeCols ? claims : []);
+  // Dx runs on RAW rows (case-sensitive semantics preserved — see detector note).
+  const dxRules = detectDxRules(claimRows, claims);
+  const feeCurrency = feeCurrencyFindings(claims, coreOpts.feeScheduleRows || []);
+  const allFindings = [...m0Findings, ...formFindings, ...raFindings, ...locumEpa.findings, ...fho.findings, ...dxRules.findings, ...feeCurrency.findings];
+  const queues = splitQueues(allFindings);
+  const claim_dups = allFindings.filter((f) => f.check === "claim_duplicate_code").length;
+  const form_dups = allFindings.filter((f) => f.check === "form_duplicate_code").length;
+
+  const _staleGated =
+    fieldAvailability != null &&
+    (!fieldAvailability.service_date || !fieldAvailability.status);
+  const staleChips = _staleGated
+    ? []
+    : claims.map((c) => ({
+        claim_id: c.id,
+        status: c.status,
+        service_date: c.service_date,
+        rai_source: c.rai_source || "",
+        ...staleGuard(c, asOf),
+      }));
+
+  const _reconGated = (fieldAvailability != null && !fieldAvailability.claim_ref) || !!coreOpts.reconInertReason;
+  const reconciliation = _reconGated
+    ? {
+        claims: claims.map((c) => ({ claim_id: c.id, ra_status: "unavailable" })),
+        ra_only: [],
+        duplicate_ra_refs: [],
+        duplicate_claim_refs: [],
+        counts: { matched: 0, missing_from_ra: 0, ra_with_no_claim: 0, unmatched: 0 },
+        inert: true,
+      }
+    : reconcileClaimsRa(claims, raRows);
+  const raStatusById = new Map(
+    reconciliation.claims.map((c) => [c.claim_id, c.ra_status]),
+  );
+  const claimsWithRa = claims.map((c) => ({
+    ...c,
+    ra_status: raStatusById.get(c.id) || "unmatched",
+  }));
+
+  return {
+    as_of: formatYmd(asOf),
+    ok: true,
+    parse_error: null,
+    claim_count: claims.length,
+    ra_count: raRows.length,
+    form_count: formRows.length,
+    history_count: history.length,
+    history,
+    locum_epa: locumEpa,
+    fho,
+    dx_rules: dxRules,
+    fee_currency: feeCurrency,
+    source: coreOpts.source || { claims: "csv", ra: "file" },
+    field_availability: fieldAvailability,
+    unavailable_notes,
+    input_warnings: coreOpts.inputWarnings || [],
+    reconciliation,
+    rule_sources: RULE_SOURCES,
+    claims: claimsWithRa,
+    findings: allFindings,
+    queues,
+    stale_chips: staleChips,
+    f18: { claim_dups, form_dups },
+    parked: [
+      "live B→O invoice write-back",
+      "MCEDT upload / credential handling",
+      "real clinic RA files",
+      "S35 auto-settle apply",
+      "one-click apply fixes",
+      "billing-form lock / one-click DB restore (F18 full)",
+    ],
+  };
+}
+
+function runAudit(opts = {}) {
+  const asOf =
+    opts.asOf instanceof Date
+      ? opts.asOf
+      : parseYmd(opts.asOf) || parseYmd("2026-12-09") || new Date();
+  const claimsText = opts.claimsText || "";
+  const raText = opts.raText || "";
+  const formText = opts.formText || "";
+  const historyText = opts.historyText || "";
+  const claimParse = parseCsv(claimsText);
+  const raParse = parseCsv(raText);
+  const formParse = parseCsv(formText);
+  const historyParse = parseCsv(historyText);
+  // Fail-closed: non-empty garbage must not produce fake findings
+  if (claimsText.trim()) {
+    const shape = validateCsvShape("claims", claimParse);
+    if (!shape.ok) return emptyAudit(asOf, shape.parse_error);
+  }
+  if (raText.trim()) {
+    const shape = validateCsvShape("ra", raParse);
+    if (!shape.ok) return emptyAudit(asOf, shape.parse_error);
+  }
+  if (formText.trim()) {
+    const shape = validateCsvShape("form", formParse);
+    if (!shape.ok) return emptyAudit(asOf, shape.parse_error);
+  }
+  if (historyText.trim()) {
+    const shape = validateCsvShape("history", historyParse);
+    if (!shape.ok) return emptyAudit(asOf, shape.parse_error);
+  }
+  const feeParse = parseCsv(opts.feeScheduleText || "");
+  if ((opts.feeScheduleText || "").trim()) {
+    const missing = ["service_code", "fee"].filter((h) => !feeParse.header.includes(h));
+    if (missing.length) {
+      return emptyAudit(asOf, {
+        code: "CSV_HEADER",
+        kind: "fee_schedule",
+        message: `Garbage or wrong fee_schedule CSV — missing required column(s): ${missing.join(", ")}. Refusing to audit.`,
+        missing,
+        header: feeParse.header,
+      });
+    }
+  }
+  // Input-shape notes (CSV path only; additive, never change findings):
+  // bad dates are flagged per row (day/month order is never guessed),
+  // no claim_ref column makes reconciliation inert, header-only = no rows.
+  const inputWarnings = [];
+  if (claimsText.trim()) {
+    if (!claimParse.rows.length) {
+      inputWarnings.push({ kind: "no_claim_rows", row: null, claim_id: null, message: "No claim rows: the claims file has a header row but no data rows. Nothing was audited." });
+    }
+    claimParse.rows.forEach((r, i) => {
+      const v = (r.service_date || "").trim();
+      if (!parseYmd(v)) {
+        inputWarnings.push({
+          kind: "bad_service_date",
+          row: i + 2,
+          claim_id: r.claim_ref || r.id || `claim-${i + 1}`,
+          value: v,
+          message: v
+            ? `Claims file row ${i + 2}: service_date "${v}" is not in YYYY-MM-DD, so this row got no stale-date check. The day/month order is never guessed; fix the date and run again.`
+            : `Claims file row ${i + 2}: service_date is blank, so this row got no stale-date check.`,
+        });
+      }
+    });
+  }
+  const reconInertReason =
+    raParse.rows.length && claimParse.rows.length && !claimParse.header.includes("claim_ref")
+      ? "reconciliation inert: the claims file has no claim_ref column, so claims cannot be matched to RA rows (not guessed). Add a claim_ref column."
+      : null;
+  return runAuditRows({
+    inputWarnings,
+    reconInertReason,
+    claimRows: claimParse.rows,
+    raRows: raParse.rows,
+    formRows: formParse.rows,
+    historyRows: historyParse.rows,
+    feeScheduleRows: feeParse.rows,
+    hasFhoTimeCols:
+      claimParse.header.includes("start_time") || claimParse.header.includes("stop_time"),
+    asOf,
+    epaErrorCodes: opts.epaErrorCodes,
+    source: { claims: "csv", ra: "file" },
+  });
+}
+
+const _LIVE_TRACKED_FIELDS = [
+  "service_date", "service_code", "dx_code", "health_card_version", "amount",
+  "status", "note", "patient_key", "physician_key", "claim_ref", "synthetic_hcn",
+  "rejection_date", "rendering_provider_key", "billing_provider_key", "locum_flag",
+  "start_time", "stop_time", "category",
+];
+
+function _stringifyRowValues(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row || {})) out[k] = v == null ? "" : String(v);
+  return out;
+}
+
+/**
+ * Live (REST-mapper) entry point — see m1-live-adapter-spec.md.
+ * runAuditLive(rows, { raRows | raText, asOf, epaErrorCodes }) 
+ * Also accepts runAuditLive({ liveRows, ... }).
+ * Mapper contract: engine field names verbatim; do NOT uppercase
+ * service_code (Dx is case-sensitive); REST-only extra fields are ignored.
+ * Field availability is computed once from keys present on any row;
+ * column-wide absent fields gate their checks + emit unavailable_notes.
+ */
+function runAuditLive(rows, opts = {}) {
+  if (rows && !Array.isArray(rows) && Array.isArray(rows.liveRows)) {
+    opts = rows;
+    rows = rows.liveRows;
+  }
+  const asOf =
+    opts.asOf instanceof Date
+      ? opts.asOf
+      : parseYmd(opts.asOf) || parseYmd("2026-12-09") || new Date();
+  const claimRows = (Array.isArray(rows) ? rows : []).map(_stringifyRowValues);
+  const fieldAvailability = {};
+  for (const f of _LIVE_TRACKED_FIELDS) fieldAvailability[f] = claimRows.some((r) => f in r);
+  // RA: rows (preferred) or file text (pilot source). Fail-closed like CSV.
+  let raRows = [];
+  let raSupplied = false;
+  if (Array.isArray(opts.raRows)) {
+    raRows = opts.raRows.map(_stringifyRowValues);
+    raSupplied = true;
+  } else if (opts.raText) {
+    const raParse = parseCsv(opts.raText);
+    const shape = validateCsvShape("ra", raParse);
+    if (!shape.ok) {
+      const empty = emptyAudit(asOf, shape.parse_error);
+      empty.source = { claims: "live", ra: "file" };
+      empty.field_availability = fieldAvailability;
+      return empty;
+    }
+    raRows = raParse.rows;
+    raSupplied = true;
+  }
+  // RAI enrichment: matched RA row (exact claim_ref) may supply rejection_date.
+  // Sourced data, labelled — never derived/guessed. Absent stays null.
+  if (raRows.length) {
+    const rejByRef = new Map();
+    for (const r of raRows) {
+      const ref = (r.claim_ref || "").trim();
+      if (ref && r.rejection_date && !rejByRef.has(ref)) rejByRef.set(ref, r.rejection_date);
+    }
+    for (const c of claimRows) {
+      const ref = (c.claim_ref || "").trim();
+      if (ref && !c.rejection_date && rejByRef.has(ref)) {
+        c.rejection_date = rejByRef.get(ref);
+        c.rai_source = "ra-file";
+      }
+    }
+  }
+  let formRows = [];
+  let historyRows = [];
+  let feeRows = [];
+  if (opts.formText) formRows = parseCsv(opts.formText).rows;
+  if (opts.historyText) historyRows = parseCsv(opts.historyText).rows;
+  if (Array.isArray(opts.formRows)) formRows = opts.formRows.map(_stringifyRowValues);
+  if (Array.isArray(opts.historyRows)) historyRows = opts.historyRows.map(_stringifyRowValues);
+  if (Array.isArray(opts.feeScheduleRows)) feeRows = opts.feeScheduleRows.map(_stringifyRowValues);
+  return runAuditRows({
+    claimRows,
+    raRows,
+    formRows,
+    historyRows,
+    feeScheduleRows: feeRows,
+    hasFhoTimeCols: fieldAvailability.start_time || fieldAvailability.stop_time,
+    asOf,
+    epaErrorCodes: opts.epaErrorCodes,
+    fieldAvailability,
+    source: { claims: "live", ra: raSupplied ? "file" : "none" },
+  });
+}
+
+const DEFAULT_SAMPLE_CLAIMS = `${CLAIM_CSV_HEADER}
+2026-09-01,A003A,250,AB,85.00,O,synthetic stale red candidate,SYN-P001,SYN-001,SYN-MD-01
+2026-10-01,A007A,250,CD,38.25,O,synthetic stale amber candidate,SYN-P002,,SYN-MD-01
+2026-11-20,K013A,300,EF,62.75,O,synthetic missing times,SYN-P003,,SYN-MD-01
+2026-11-20,A003A,250,EX,85.00,O,routine visit documented,SYN-P001,,SYN-MD-01
+2026-11-21,K300A,250,GH,20.00,O,video visit documented,SYN-P004,,SYN-MD-01
+2026-11-21,K301A,250,GH,15.00,O,telephone follow-up documented,SYN-P004,,SYN-MD-01
+2026-11-21,K300A,250,GH,20.00,O,video visit documented,SYN-P005,,SYN-MD-01
+2026-08-15,A007A,250,IJ,38.25,S,settled old — must NOT stale-flag,SYN-P006,,SYN-MD-01
+2026-07-01,A003A,,KL,85.00,O,missing dx + red stale,SYN-P007,,SYN-MD-01
+2026-12-01,A003A,250,MN,38.25,O,fresh claim documented,SYN-P008,,SYN-MD-01
+2026-12-02,A003A,250,MN,38.25,O,assessment documented,SYN-P011,,SYN-MD-01
+2026-10-15,A007A,250,OP,38.25,B,submitted — non-O skip stale,SYN-P009,,SYN-MD-01
+2026-12-05,A007A,250,QR,38.25,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,A007A,250,QR,38.25,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,A003A,250,QR,85.00,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,K013A,300,QR,62.75,O,synthetic duplicate code on claim start:09:00 stop:09:20,SYN-P010,,SYN-MD-01
+`;
+
+/** Synthetic prior-services history: SYN-P011 in-window, SYN-P008 out-of-window. */
+const DEFAULT_SAMPLE_HISTORY = `${HISTORY_CSV_HEADER}
+SYN-P011,SYN-MD-01,2025-12-20,A003A,SYN-HIST-011
+SYN-P008,SYN-MD-01,2025-01-10,A003A,SYN-HIST-008
+`;
+
+const DEFAULT_SAMPLE_RA = `${RA_CSV_HEADER}
+EH2,SYN-001,2026-10-10,2026-11-15,A007A,250,EX,38.25,O,synthetic EH2 version mismatch — matches claim SYN-001
+VH1,SYN-VH1,2026-11-01,2026-11-20,A007A,250,AB,38.25,O,synthetic VH1 bad hin note
+VJ7,SYN-VJ7,2026-08-01,2026-09-10,A003A,250,CD,85.00,O,synthetic stale rejection
+DX0,SYN-DX0,2026-11-05,2026-11-18,A007A,,EF,38.25,O,synthetic missing dx from RA
+35,SYN-S35,2026-10-20,2026-11-01,A007A,250,GH,38.25,B,synthetic routine S35 code
+REF,SYN-REF,2026-11-08,2026-11-22,A007A,250,IJ,38.25,O,synthetic missing referrer billing number
+`;
+
+/** Synthetic General billing form with every lab code doubled (Cherry R6 pattern). */
+const DEFAULT_SAMPLE_FORM = `${FORM_CSV_HEADER}
+General,A001A,1
+General,A007A,2
+General,A003A,3
+General,A004A,4
+General,K013A,5
+General,A001A,6
+General,A007A,7
+General,A003A,8
+General,A004A,9
+General,K013A,10
+`;
+
+/* ------------------------------------------------------------------ *
+ * Demo-package additions (2026-12-17, additive only — no existing
+ * export, check, threshold or queue was changed).
+ *  - ENGINE_CHECKS: every finding.check value this engine can emit
+ *    (a test greps the source so this list cannot silently go stale).
+ *  - DEMO10_*: a second, selectable 10-row synthetic sample in which
+ *    every check in ENGINE_CHECKS fires at least once. SYNTHETIC ONLY:
+ *    DEMO-* keys, SYN#### numbers, fee rows labelled "not Schedule".
+ *  - managerSummary(): one-page manager figures computed ONLY from the
+ *    loaded rows (illustrative dollars, stale bands, code meanings).
+ * ------------------------------------------------------------------ */
+const ENGINE_CHECKS = Object.freeze([
+  "a003_frequency",
+  "claim_duplicate_code",
+  "dx_incompatible",
+  "expired_version",
+  "fee_amount_mismatch",
+  "fho_cap_over",
+  "fho_invalid_times",
+  "fho_missing_times",
+  "form_duplicate_code",
+  "invalid_amount",
+  "invalid_synthetic_hcn",
+  "k013_times",
+  "k300_k301",
+  "locum_epa_shadow",
+  "missing_dx",
+  "ra_ingest",
+  "stale_guard",
+]);
+
+const DEMO10_ASOF = "2026-12-09";
+
+const DEMO10_CLAIMS_HEADER = `${CLAIM_CSV_HEADER},rendering_provider_key,billing_provider_key,locum_flag,start_time,stop_time,category`;
+
+/** 10 claim rows (9 distinct visits: rows 4+5 are one visit with a repeated code). */
+const DEMO10_CLAIMS = `${DEMO10_CLAIMS_HEADER}
+2026-09-01,A007A,250,EX,41.00,O,demo expired card + stale + fee differs,DP01,DEMO-001,DEMO-MD-01,SYN1001,,,,,,
+2026-10-05,A003A,250,AB,85.00,O,demo repeat assessment,DP02,DEMO-002,DEMO-MD-01,SYN1002,,,,,,
+2026-12-01,Q311,,AB,200.00,O,demo FHO row with no stop time,DP03,DEMO-003,DEMO-MD-02,SYN10X3,,,,09:00,,Q311
+2026-12-02,K013A,300,CD,62.75,O,demo counselling without times,DP04,,DEMO-MD-01,SYN1004,,,,,,
+2026-12-02,K013A,300,CD,abc,O,demo counselling without times,DP04,,DEMO-MD-01,SYN1004,,,,,,
+2026-12-04,K300A,250,EF,20.00,O,demo video visit,DP06,DEMO-006,DEMO-MD-01,SYN1006,,,,,,
+2026-12-04,K301A,250,EF,15.00,O,demo phone follow-up,DP06,DEMO-007,DEMO-MD-01,SYN1006,,,,,,
+2026-11-20,G538A,489,GH,20.00,O,demo RSV vaccine billed by locum,DP08,DEMO-008,DEMO-MD-01,SYN1008,DEMO-LOC-01,DEMO-MD-01,Y,,,
+2026-12-05,Q310,250,GH,300.00,O,demo FHO day over the cap,DP09,DEMO-009,DEMO-MD-02,SYN1009,,,,06:00,20:20,Q310
+2026-08-15,A007A,250,IJ,38.25,S,demo settled old claim - must stay quiet,DP10,DEMO-010,DEMO-MD-01,SYN1010,,,,,,
+`;
+
+const DEMO10_HISTORY = `${HISTORY_CSV_HEADER}
+DP02,DEMO-MD-01,2026-03-02,A003A,DEMO-HIST-002
+`;
+
+const DEMO10_RA = `${RA_CSV_HEADER}
+EH2,DEMO-001,2026-09-01,2026-11-15,A007A,250,EX,41.00,O,demo EH2 version mismatch - matches claim DEMO-001
+35,DEMO-007,2026-12-04,2026-12-06,K301A,250,EF,15.00,B,demo routine S35 code
+EPA,DEMO-008,2026-11-20,2026-11-30,G538A,489,GH,20.00,B,demo locum EPA rejection (synthetic token)
+VH1,DEMO-ORPHAN,2026-11-01,2026-11-20,A007A,250,AB,38.25,O,demo RA row whose claim is not in the claims file
+`;
+
+const DEMO10_FORM = `${FORM_CSV_HEADER}
+General,A007A,1
+General,A003A,2
+General,A007A,3
+`;
+
+/** Synthetic schedule rows: NOT the Schedule of Benefits; each row says so. */
+const DEMO10_FEE = `${FEE_SCHEDULE_CSV_HEADER}
+A007A,38.25,synthetic demo fixture only - NOT Schedule of Benefits
+A003A,85.00,synthetic demo fixture only - NOT Schedule of Benefits
+K013A,62.75,synthetic demo fixture only - NOT Schedule of Benefits
+G538A,20.00,synthetic demo fixture only - NOT Schedule of Benefits
+`;
+
+const DEMO_SAMPLES = Object.freeze({
+  standard: {
+    label: "Standard sample (the 22-finding gate)",
+    asOf: "2026-12-09",
+    fee: "",
+  },
+  demo10: {
+    label: "10-claim coverage sample (every check once)",
+    asOf: DEMO10_ASOF,
+    fee: DEMO10_FEE,
+  },
+});
+
+function _amountCents(raw) {
+  const s = String(raw ?? "").trim().replace(/^\$/, "").replace(/,/g, "");
+  if (!/^\d+(\.\d+)?$/.test(s)) return null; // blank, text, negative: unusable
+  return Math.round(parseFloat(s) * 100);
+}
+
+function formatCents(cents) {
+  const n = Math.round(cents ?? 0);
+  const whole = Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `$${whole}.${String(n % 100).padStart(2, "0")}`;
+}
+
+function _firstSentence(text) {
+  const t = String(text || "").trim();
+  const i = t.search(/\.\s/);
+  return i === -1 ? t : t.slice(0, i + 1);
+}
+
+/**
+ * Manager one-page figures. Everything is derived from the result of one
+ * audit run; nothing is estimated, no fee is looked up. Dollars are the sum
+ * of amounts typed in the loaded claim rows that carry >=1 finding (each
+ * row once, under its strictest queue). Rows whose amount is blank / text /
+ * negative are excluded and counted. NOT a recovery or payment estimate.
+ */
+/** Findings that tell staff "this is not a claim error" (leave the claim alone). Never counted as dollars at risk. */
+const NON_ERROR_CODES = Object.freeze(["DXG538"]);
+
+function managerSummary(result) {
+  const claims = result?.claims || [];
+  const findings = result?.findings || [];
+  const rank = { doctor_approval: 3, moa_safe: 2, informational: 1 };
+  const strictest = new Map();
+  let nonClaim = 0;
+  const claimIds = new Set(claims.map((c) => c.id));
+  const nonErrorFindings = [];
+  const nonErrorClaims = new Set();
+  for (const f of findings) {
+    if (!claimIds.has(f.claim_id)) { nonClaim++; continue; }
+    if (NON_ERROR_CODES.includes(f.code)) { nonErrorFindings.push(f); nonErrorClaims.add(f.claim_id); continue; }
+    const q = rank[f.queue] ? f.queue : "informational";
+    const cur = strictest.get(f.claim_id);
+    if (!cur || rank[q] > rank[cur]) strictest.set(f.claim_id, q);
+  }
+  const by_queue = { doctor_approval: 0, moa_safe: 0, informational: 0 };
+  let flagged = 0;
+  let excluded = 0;
+  let totalLoaded = 0;
+  for (const c of claims) {
+    const cents = _amountCents(c.amount);
+    if (cents !== null) totalLoaded += cents;
+    const q = strictest.get(c.id);
+    if (!q) continue;
+    flagged++;
+    if (cents === null) { excluded++; continue; }
+    by_queue[q] += cents;
+  }
+  const total = by_queue.doctor_approval + by_queue.moa_safe + by_queue.informational;
+
+  const band = (level) => {
+    const chips = (result?.stale_chips || []).filter((c) => c.level === level);
+    let cents = 0;
+    let unusable = 0;
+    for (const chip of chips) {
+      const row = claims.find((c) => c.id === chip.claim_id);
+      const v = _amountCents(row?.amount);
+      if (v === null) unusable++; else cents += v;
+    }
+    return { count: chips.length, claim_ids: chips.map((c) => c.claim_id), amount_cents: cents, unusable_amount_rows: unusable };
+  };
+
+  const codeMap = new Map();
+  for (const f of findings) {
+    const code = f.code || f.check;
+    if (!codeMap.has(code)) {
+      const mapped = ERROR_CODE_MAP[code];
+      const s35 = S35_ROUTINE_CODES.includes(code);
+      codeMap.set(code, {
+        code,
+        count: 0,
+        from_ra_file: 0,
+        from_claim_checks: 0,
+        plain: s35
+          ? "Routine S35 code: a routine settlement code (auto-settle is parked in this demo)."
+          : mapped
+            ? _firstSentence(mapped.plain)
+            : `Unrecognized code ${code} (not in the demo map).`,
+      });
+    }
+    const e = codeMap.get(code);
+    e.count++;
+    if (f.check === "ra_ingest") e.from_ra_file++; else e.from_claim_checks++;
+  }
+  const codes = [...codeMap.values()].sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+
+  return {
+    as_of: result?.as_of,
+    illustrative_label:
+      "Illustrative: adds up the amounts typed in the loaded demo claim rows that have a finding. Not a recovery, payment or fee estimate.",
+    claims_total: claims.length,
+    claims_flagged: flagged,
+    non_claim_findings: nonClaim,
+    not_claim_errors: {
+      findings: nonErrorFindings.length,
+      codes: [...new Set(nonErrorFindings.map((f) => f.code))],
+      claim_ids: [...nonErrorClaims],
+      claim_ids_with_no_other_finding: [...nonErrorClaims].filter((id) => strictest.has(id) === false),
+    },
+    dollars: {
+      total_cents: total,
+      by_queue,
+      loaded_total_cents: totalLoaded,
+      rows_excluded_unusable_amount: excluded,
+    },
+    stale_bands: {
+      thresholds: { amber_days: STALE_AMBER_DAYS, red_days: STALE_RED_DAYS },
+      amber: band("amber"),
+      red: band("red"),
+    },
+    codes,
+    queue_counts: {
+      moa_safe: result?.queues?.moa_safe?.length ?? 0,
+      doctor_approval: result?.queues?.doctor_approval?.length ?? 0,
+      informational: result?.queues?.informational?.length ?? 0,
+    },
+  };
+}
+
+/* ---- end engine ---- */
+
+    const claimsEl = document.getElementById("claims");
+    const raEl = document.getElementById("ra");
+    const formEl = document.getElementById("form");
+    const historyEl = document.getElementById("history");
+    const reconEl = document.getElementById("recon");
+    const locumSectionEl = document.getElementById("locumSection");
+    const locumEl = document.getElementById("locum");
+    const fhoSectionEl = document.getElementById("fhoSection");
+    const fhoEl = document.getElementById("fho");
+    const feeEl = document.getElementById("feeSchedule");
+    const raViewerEl = document.getElementById("raViewer");
+    const feeViewerEl = document.getElementById("feeViewer");
+    const tabRaBtn = document.getElementById("tabRa");
+    const tabFeeBtn = document.getElementById("tabFee");
+    let viewerTab = "ra";
+    function showTab(name) {
+      viewerTab = name;
+      const fee = name === "fee" && !tabFeeBtn.hidden;
+      raViewerEl.hidden = fee;
+      feeViewerEl.hidden = !fee;
+      tabRaBtn.setAttribute("aria-selected", String(!fee));
+      tabFeeBtn.setAttribute("aria-selected", String(fee));
+    }
+    tabRaBtn.onclick = () => showTab("ra");
+    tabFeeBtn.onclick = () => showTab("fee");
+    const asOfEl = document.getElementById("asOf");
+    const chipsEl = document.getElementById("chips");
+    const queuesEl = document.getElementById("queues");
+    const summaryEl = document.getElementById("summary");
+    const provenanceEl = document.getElementById("provenance");
+    const staleHintEl = document.getElementById("staleHint");
+    const livePanelEl = document.getElementById("livePanel");
+    const liveClaimsEl = document.getElementById("liveClaims");
+    const liveRaEl = document.getElementById("liveRa");
+    let lastSummary = "";
+    let lastResult = null;
+    const sampleSel = document.getElementById("sampleSel");
+    const coverageEl = document.getElementById("coverage");
+    const printViewEl = document.getElementById("printView");
+    let hasRun = false;
+    let sourceMode = "sample";
+
+    function markDirty() {
+      if (hasRun) staleHintEl.hidden = false;
+    }
+    function clearDirty() {
+      staleHintEl.hidden = true;
+    }
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    // Legend thresholds are rendered from the engine constants above (single
+    // source) — if Rejection Nurse changes a threshold in the engine, this
+    // legend follows automatically; there is no second hand-typed copy.
+    function renderLegend() {
+      const why = {
+        aged_O: "status O claim aged past the amber/red threshold",
+        ok: "within thresholds (or fresh)",
+        settled_skip: "status S (settled) — stale guard never flags it",
+        non_O_skip: "status is not O (e.g. B submitted) — stale guard skips it",
+        bad_service_date: "service_date missing/unparseable — cannot age the claim",
+      };
+      document.getElementById("legend").innerHTML = `
+        <div class="legendgrid">
+          <p><span class="chip none">OK</span> status O within thresholds</p>
+          <p><span class="chip amber">AMBER</span> status O aged &gt;= ${STALE_THRESHOLDS.amberDays} days</p>
+          <p><span class="chip red">RED</span> status O aged &gt;= ${STALE_THRESHOLDS.redDays} days</p>
+          <p><strong>Stale rule:</strong> ${esc(STALE_THRESHOLDS.rule)} (fires on the threshold day)</p>
+          <p><strong>First-submit deadline:</strong> ${FIRST_SUBMIT_MONTHS} months after the service date</p>
+          <p><strong>RAI deadline:</strong> ${RAI_MONTHS} months after the rejection date, shown only where a rejection_date exists. A dash (—) in the RAI column means no rejection_date was supplied for that claim (from its row or an exact-ref matched RA row), so no RAI deadline can be worked out. Labelled '(from RA file)' when the date came from the matched RA row.</p>
+          <p><strong>Why codes:</strong> ${Object.entries(why).map(([k, v]) => `<code>${k}</code> = ${v}`).join("; ")}</p>
+          <p><strong>Status codes:</strong> <code>O</code> = bill/submit pending, <code>B</code> = submitted, <code>S</code> = settled</p>
+          <p><strong>Locum EPA codes (<code>${esc((DEFAULT_EPA_ERROR_CODES || []).join(", "))}</code>):</strong> check <code>locum_epa_shadow</code> = ${esc(ERROR_CODE_MAP?.EPA?.plain || "n/a")}</p>
+          <p><strong>FHO codes:</strong> <code>FHO_CAP_OVER</code> = ${esc(ERROR_CODE_MAP?.FHO_CAP_OVER?.plain || "n/a")}</p>
+          <p><code>FHO_MISSING_TIMES</code> = ${esc(ERROR_CODE_MAP?.FHO_MISSING_TIMES?.plain || "n/a")} <code>FHO_INVALID_TIMES</code> = ${esc(ERROR_CODE_MAP?.FHO_INVALID_TIMES?.plain || "n/a")}</p>
+          <p><strong>Dx code:</strong> <code>DXG538</code> = ${esc(ERROR_CODE_MAP?.DXG538?.plain || "n/a")}</p>
+          <p><strong>Stale code:</strong> <code>VJ7</code> = ${esc(ERROR_CODE_MAP?.VJ7?.plain || "n/a")}</p>
+          <p><strong>Fee code:</strong> <code>FEE1</code> = ${esc(ERROR_CODE_MAP?.FEE1?.plain || "n/a")}</p>
+        </div>`;
+    }
+    renderLegend();
+
+    function deadlineCell(label, deadline, days, emptyTitle) {
+      if (!deadline) return `<span title="${esc(emptyTitle)}">—</span>`;
+      return `${label} ${esc(deadline)} (${days ?? "—"}d)`;
+    }
+
+    function render(result) {
+      lastResult = result;
+      updateCoverage(result);
+      hasRun = true;
+      clearDirty();
+      const isLive = sourceMode === "live";
+      const srcClaims = isLive
+        ? result.source?.claims || "live"
+        : sourceMode === "sample"
+          ? "sample"
+          : "csv";
+      const srcRa = result.source?.ra || "none";
+      const unavail = result.unavailable_notes || [];
+      const missingFields = result.field_availability
+        ? Object.entries(result.field_availability)
+            .filter(([, v]) => !v)
+            .map(([k]) => k)
+        : [];
+      provenanceEl.innerHTML = isLive
+        ? `<p><strong>Source:</strong> claims=${esc(srcClaims)}; RA=${esc(srcRa)}</p>` +
+          (missingFields.length
+            ? `<p class="parked">Field availability — fields not present in live claim rows: ${esc(missingFields.join(", "))} (listed ≠ gated; skipped checks are only those in unavailable_notes below)</p>`
+            : "") +
+          (unavail.length
+            ? `<div class="parked"><p><strong>Not checked — field not in live feed:</strong></p><ul>${unavail.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`
+            : `<p class="parked">Not checked: none — unavailable_notes empty, so no gated check was skipped for a missing field.</p>`)
+        : `<p><strong>Source:</strong> claims=${esc(srcClaims)}; RA=${esc(srcRa)}</p>`;
+      if (result.ok === false && result.parse_error) {
+        chipsEl.innerHTML = "";
+        queuesEl.innerHTML = "";
+        reconEl.innerHTML = "";
+        locumSectionEl.hidden = true;
+        locumEl.innerHTML = "";
+        fhoSectionEl.hidden = true;
+        fhoEl.innerHTML = "";
+        raViewerEl.innerHTML = "";
+        feeViewerEl.innerHTML = "";
+        tabFeeBtn.hidden = true;
+        showTab("ra");
+        lastSummary = [
+          `Rejection Nurse audit — FAIL-CLOSED`,
+          `parse_error.code: ${result.parse_error.code}`,
+          `parse_error.kind: ${result.parse_error.kind}`,
+          result.parse_error.message,
+          `Findings suppressed: ${result.findings.length}`,
+        ].join("\n");
+        summaryEl.textContent = lastSummary;
+        return;
+      }
+      const rows = result.stale_chips
+        .map((c) => {
+          const chip =
+            c.level === "red"
+              ? '<span class="chip red">RED</span>'
+              : c.level === "amber"
+                ? '<span class="chip amber">AMBER</span>'
+                : '<span class="chip none">OK</span>';
+          return `<tr>
+            <td>${esc(c.claim_id)}</td>
+            <td>${esc(c.status)}</td>
+            <td>${esc(c.service_date)}</td>
+            <td>${chip} ${c.days_aged ?? "—"}d</td>
+            <td>${deadlineCell("3-mo", c.first_submit_deadline, c.days_to_first_submit, "No first-submit deadline: stale guard only works out deadlines for status O claims with a valid service_date")}</td>
+            <td>${deadlineCell(c.rai_source === "ra-file" ? "RAI (from RA file)" : "RAI", c.rai_deadline, c.days_to_rai, "No RAI deadline: no rejection_date supplied for this claim, so the RAI deadline cannot be worked out")}</td>
+            <td>${esc(c.reason)}</td>
+          </tr>`;
+        })
+        .join("");
+      chipsEl.innerHTML = `<div class="tablewrap"><table>
+        <thead><tr><th>Claim</th><th>Status</th><th>Service</th><th>Chip</th><th>First-submit</th><th>RAI</th><th>Why</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
+
+      const rec = result.reconciliation || { claims: [], ra_only: [], counts: {} };
+      const recRows = (rec.claims || [])
+        .map(
+          (c) => `<tr><td>${esc(c.claim_id)}</td><td>${esc(c.patient_key || "—")}</td><td>${esc(c.service_code)}</td><td>${esc(c.service_date)}</td><td>${esc(c.ra_status)}</td><td>${esc((c.ra_refs || []).join(", ") || "—")}</td></tr>`,
+        )
+        .join("");
+      const raOnlyRows = (rec.ra_only || [])
+        .map(
+          (c) => `<tr><td>${esc(c.claim_ref)}</td><td>—</td><td>${esc(c.service_code)}</td><td>${esc(c.service_date)}</td><td>${esc(c.ra_status)}</td><td>${esc(c.error_code || "—")}</td></tr>`,
+        )
+        .join("");
+      reconEl.innerHTML = rec.claims && rec.claims.length
+        ? `<div class="tablewrap"><table><thead><tr><th>Claim</th><th>Patient (synthetic)</th><th>Code</th><th>Service</th><th>RA status</th><th>RA refs</th></tr></thead><tbody>${recRows}${raOnlyRows}</tbody></table></div><p class="parked">matched: ${rec.counts.matched ?? 0}; missing-from-RA: ${rec.counts.missing_from_ra ?? 0}; unmatched (no RA rows): ${rec.counts.unmatched ?? 0}; RA-with-no-claim: ${rec.counts.ra_with_no_claim ?? 0}. Exact claim_ref match only — unmatched stays unmatched.</p>`
+        : "<p class='parked'>No claims this run.</p>";
+
+      function list(items, cls) {
+        if (!items.length) return "<p class='parked'>None this run.</p>";
+        return `<ul>${items
+          .map(
+            (f) => `<li><span class="chip ${cls}">${esc(f.code || f.check)}</span>
+              <strong>${esc(f.claim_id)}</strong> — ${esc(f.plain)}<br/>
+              <span class="parked">Fix: ${esc(f.fix)}</span>${f.rule_source || f.source_citation ? `<br/><span class="parked">Source: ${esc(f.rule_source || f.source_citation)}${f.verified ? ` — verified=${esc(f.verified === "tester-reported" ? "user-reported" : f.verified)}${f.schedule_status ? ` — MOH check: ${esc(f.schedule_status)} (rule is a clinic dx-list advisory, not a claim error)` : " (not Schedule-verified)"}` : ""}</span>` : ""}</li>`,
+          )
+          .join("")}</ul>`;
+      }
+
+      // Display dedupe (locum EPA): the engine emits both a generic ra_ingest
+      // EPA finding AND the richer locum_epa_shadow finding for the same claim.
+      // The queue shows the locum finding once; classifications appear only in
+      // the Locum EPA section. Engine result/counts in locum_epa are untouched.
+      const epaCodes = new Set(
+        (DEFAULT_EPA_ERROR_CODES || []).map((c) => String(c).toUpperCase()),
+      );
+      const locumShadowIds = new Set(
+        result.findings
+          .filter((f) => f.check === "locum_epa_shadow")
+          .map((f) => f.claim_id),
+      );
+      const displayedFindings = result.findings.filter(
+        (f) =>
+          !(
+            f.check === "ra_ingest" &&
+            epaCodes.has(String(f.code || "").toUpperCase()) &&
+            locumShadowIds.has(f.claim_id)
+          ),
+      );
+      window.__shownFindingCount = displayedFindings.length;
+      const dispQueues = {
+        moa_safe: displayedFindings.filter((f) => f.queue === "moa_safe"),
+        doctor_approval: displayedFindings.filter(
+          (f) => f.queue === "doctor_approval",
+        ),
+        informational: displayedFindings.filter(
+          (f) => f.queue !== "moa_safe" && f.queue !== "doctor_approval",
+        ),
+      };
+
+      queuesEl.innerHTML = `
+        <div class="qbox">
+          <h3><span class="chip moa">Staff can apply</span> demographics / version / Dx / times</h3>
+          ${list(dispQueues.moa_safe, "moa")}
+        </div>
+        <div class="qbox">
+          <h3><span class="chip doc">Doctor approval</span> code / stale / clinical</h3>
+          ${list(dispQueues.doctor_approval, "doc")}
+        </div>
+        <div class="qbox">
+          <h3><span class="chip info">Informational</span> S35 routine (settle parked)</h3>
+          ${list(dispQueues.informational, "info")}
+        </div>`;
+
+      // Locum EPA section: only when locum columns are present in the claims
+      // input. Absent = unknown (never guessed) and the section stays hidden,
+      // so the standard sample page looks and behaves exactly as before.
+      const locumPresent = (result.claims || []).some(
+        (c) => c.rendering_provider_key || c.billing_provider_key || c.locum_flag,
+      );
+      const le = result.locum_epa || {};
+      const lc = le.counts || {};
+      if (locumPresent) {
+        locumSectionEl.hidden = false;
+        const bucket = (label, v) =>
+          `<p><strong>${esc(label)}:</strong> ${v ?? 0}</p>`;
+        const classRows = (le.classifications || [])
+          .map(
+            (c) => `<tr><td>${esc(c.claim_ref || c.claim_id || "—")}</td><td>${esc(c.classification)}</td><td>${esc(c.detail || "")}</td></tr>`,
+          )
+          .join("");
+        locumEl.innerHTML = `
+          <p class="parked">${esc(ERROR_CODE_MAP?.EPA?.plain || "")}</p>
+          <div class="legendgrid">
+            ${bucket("locum_epa_shadow (findings)", lc.locum_epa_shadow)}
+            ${bucket("epa_non_locum", lc.epa_non_locum)}
+            ${bucket("epa_locum_same_provider", lc.epa_locum_same_provider)}
+            ${bucket("epa_locum_provider_unknown", lc.epa_locum_provider_unknown)}
+            ${bucket("epa_ra_orphan", lc.epa_ra_orphan)}
+          </div>
+          ${classRows ? `<div class="tablewrap"><table><thead><tr><th>Claim ref</th><th>Classification</th><th>Detail</th></tr></thead><tbody>${classRows}</tbody></table></div>` : ""}`;
+      } else {
+        locumSectionEl.hidden = true;
+        locumEl.innerHTML = "";
+      }
+
+      // FHO section: only when FHO time columns are present in the claims
+      // input (same pattern as locum). Absent columns = detector inert and
+      // the section stays hidden, so the standard sample is unchanged.
+      // Overlap/dummy-linkage rules are UNVERIFIED/off in the engine and
+      // emit nothing — nothing is rendered for them here.
+      const fhoPresent =
+        (result.claims || []).some(
+          (c) => c.start_time || c.stop_time || c.category,
+        ) || (result.fho?.total ?? 0) > 0;
+      const fc = result.fho?.counts || {};
+      if (fhoPresent) {
+        fhoSectionEl.hidden = false;
+        fhoEl.innerHTML = `
+          <div class="legendgrid">
+            <p><strong>fho_cap_over:</strong> ${fc.fho_cap_over ?? 0} (doctor-approval queue)</p>
+            <p><strong>fho_missing_times:</strong> ${fc.fho_missing_times ?? 0} (staff-can-apply queue)</p>
+            <p><strong>fho_invalid_times:</strong> ${fc.fho_invalid_times ?? 0} (staff-can-apply queue)</p>
+          </div>
+          <p class="parked">Cap rule source: ${esc(result.fho?.rule_sources?.cap || "n/a")}</p>`;
+      } else {
+        fhoSectionEl.hidden = true;
+        fhoEl.innerHTML = "";
+      }
+
+      // F19 viewer (read-only, smallest slice): RA tab from ra_ingest findings
+      // + claims + reconciliation; fee tab from fee_currency.schedule + FEE1
+      // findings with source_citation verbatim. No schedule supplied (sample
+      // path) = fee tab hidden and check inert — no phantom fee UI.
+      {
+        const claimById = new Map((result.claims || []).map((c) => [c.id, c]));
+        const raFindings = result.findings.filter((f) => f.check === "ra_ingest");
+        const rc = result.reconciliation?.counts || {};
+        const raRows = raFindings
+          .map((f) => {
+            const c = claimById.get(f.claim_id) || {};
+            return `<tr><td>${esc(f.claim_id)}</td><td>${esc(f.code || "—")}</td><td>${esc(c.service_code || "—")}</td><td>${esc(c.service_date || "—")}</td><td>${esc(c.status || "—")}</td><td>${esc(f.detail || f.plain || "")}</td></tr>`;
+          })
+          .join("");
+        const raOnly = (result.reconciliation?.ra_only || [])
+          .map((r) => `${esc(r.claim_ref)} (${esc(r.error_code || "—")})`)
+          .join(", ");
+        raViewerEl.innerHTML = raFindings.length
+          ? `<p class="parked">Reconciliation — matched: ${rc.matched ?? 0}; missing-from-RA: ${rc.missing_from_ra ?? 0}; unmatched: ${rc.unmatched ?? 0}; RA-with-no-claim: ${rc.ra_with_no_claim ?? 0}.${raOnly ? ` RA-only refs: ${raOnly}.` : ""}</p><div class="tablewrap"><table><thead><tr><th>Claim</th><th>RA code</th><th>Service</th><th>Service date</th><th>Status</th><th>Detail</th></tr></thead><tbody>${raRows}</tbody></table></div>`
+          : `<p class="parked">No RA rejection findings this run.</p>`;
+
+        const sched = result.fee_currency?.schedule || [];
+        const feeFindings = result.fee_currency?.findings || [];
+        if (sched.length) {
+          tabFeeBtn.hidden = false;
+          const schedRows = sched
+            .map((s) => `<tr><td>${esc(s.service_code)}</td><td>${esc(s.fee)}</td><td>${esc(s.source_citation || "(none supplied)")}</td></tr>`)
+            .join("");
+          const feeRows = feeFindings
+            .map((f) => `<tr><td>${esc(f.claim_id)}</td><td>${esc(f.claim_amount || "—")}</td><td>${esc(f.schedule_fee || "—")}</td><td>${esc(f.source_citation || "(none supplied)")}</td></tr>`)
+            .join("");
+          feeViewerEl.innerHTML = `
+            <p class="parked">Supplied schedule rows — synthetic-fixture unless a row citation names a real Schedule excerpt. Fee mismatches (FEE1): ${feeFindings.length} (also in the staff-can-apply queue).</p>
+            <div class="tablewrap"><table><thead><tr><th>Service code</th><th>Fee (supplied)</th><th>source_citation (verbatim)</th></tr></thead><tbody>${schedRows}</tbody></table></div>
+            ${feeRows ? `<div class="tablewrap"><table><thead><tr><th>Claim</th><th>Claim amount</th><th>Schedule fee</th><th>source_citation (verbatim)</th></tr></thead><tbody>${feeRows}</tbody></table></div>` : `<p class="parked">No fee mismatches against this schedule.</p>`}`;
+        } else {
+          tabFeeBtn.hidden = true;
+          feeViewerEl.innerHTML = `<p class="parked">No fee schedule supplied — fee check inert.</p>`;
+          if (viewerTab === "fee") showTab("ra");
+        }
+      }
+
+      lastSummary = [
+        `Rejection Nurse audit — as_of ${result.as_of} — SYNTHETIC`,
+        ...(isLive
+          ? [
+              `Source (live rows) — claims: ${srcClaims}; RA: ${srcRa}`,
+              `Field availability — missing from live rows: ${missingFields.join(", ") || "none"}`,
+              ...(unavail.length
+                ? unavail.map((n) => `Not checked — field not in live feed: ${n}`)
+                : ["Not checked: none — unavailable_notes empty, so no gated check was skipped for a missing field."]),
+            ]
+          : []),
+        ...(result.input_warnings || []).map((w) => `Input warning — ${w.message}`),
+        ...(!isLive ? (result.unavailable_notes || []).map((n) => `Not checked — ${n}`) : []),
+        ...(locumPresent
+          ? [
+              `Locum EPA — locum_epa_shadow: ${lc.locum_epa_shadow ?? 0}; epa_non_locum: ${lc.epa_non_locum ?? 0}; epa_locum_same_provider: ${lc.epa_locum_same_provider ?? 0}; epa_locum_provider_unknown: ${lc.epa_locum_provider_unknown ?? 0}; epa_ra_orphan: ${lc.epa_ra_orphan ?? 0} (synthetic 'EPA' token — unverified as a confirmed real RA error code)`,
+            ]
+          : []),
+        ...(fhoPresent
+          ? [
+              `FHO+ — fho_cap_over: ${fc.fho_cap_over ?? 0}; fho_missing_times: ${fc.fho_missing_times ?? 0}; fho_invalid_times: ${fc.fho_invalid_times ?? 0} (cap rule: ${result.fho?.rule_sources?.cap || "n/a"})`,
+            ]
+          : []),
+        `Claims: ${result.claim_count} | RA rows: ${result.ra_count} | Form rows: ${result.form_count} | History rows: ${result.history_count ?? 0} | Findings: ${displayedFindings.length}${displayedFindings.length !== result.findings.length ? ` displayed (${result.findings.length} engine findings; EPA ra_ingest duplicate of locum_epa_shadow hidden in queue + summary list)` : ""}`, 
+        `Reconciliation — matched: ${result.reconciliation?.counts?.matched ?? 0}; missing-from-RA: ${result.reconciliation?.counts?.missing_from_ra ?? 0}; unmatched: ${result.reconciliation?.counts?.unmatched ?? 0}; RA-with-no-claim: ${result.reconciliation?.counts?.ra_with_no_claim ?? 0}`,
+        `Rule sources — K300/K301: ${result.rule_sources?.K300_K301 ?? "n/a"}`,
+        `Rule sources — A003: ${result.rule_sources?.A003 ?? "n/a"}`,
+        `F18 — claim dups: ${result.f18?.claim_dups ?? 0}; form dups: ${result.f18?.form_dups ?? 0}`,
+        `Queues — staff can apply: ${dispQueues.moa_safe.length}; doctor: ${dispQueues.doctor_approval.length}; info: ${dispQueues.informational.length}`, 
+        `Stale chips — amber: ${result.stale_chips.filter((c) => c.level === "amber").length}; red: ${result.stale_chips.filter((c) => c.level === "red").length}`,
+        `Settled false-positive check: ${result.stale_chips.some((c) => c.status === "S" && c.level !== "none") ? "FAIL" : "PASS (no S flagged)"}`,
+        `Parked: ${result.parked.join("; ")}`,
+        "",
+        // Summary list deduped the same way as the queues (generic ra_ingest
+        // EPA hidden when a locum_epa_shadow exists for that claim). Engine
+        // total stays honest via the Findings count-line disclosure above.
+        "Findings:",
+        ...displayedFindings.map(
+          (f) => `- [${QUEUE_LABEL[f.queue] || f.queue}] ${f.claim_id} ${f.code || f.check}: ${f.plain}`,
+        ),
+      ].join("\n");
+      summaryEl.textContent = lastSummary;
+    }
+
+    const QUEUE_LABEL = { moa_safe: "staff can apply", doctor_approval: "doctor approval", informational: "informational" };
+
+    function sampleSet() {
+      return sampleSel.value === "demo10"
+        ? { claims: DEMO10_CLAIMS, ra: DEMO10_RA, form: DEMO10_FORM, history: DEMO10_HISTORY }
+        : { claims: DEFAULT_SAMPLE_CLAIMS, ra: DEFAULT_SAMPLE_RA, form: DEFAULT_SAMPLE_FORM, history: DEFAULT_SAMPLE_HISTORY };
+    }
+
+    function updateCoverage(result) {
+      if (sampleSel.value !== "demo10" || sourceMode !== "sample" || !result || result.ok === false) {
+        coverageEl.hidden = true;
+        coverageEl.innerHTML = "";
+        return;
+      }
+      const ids = new Map();
+      for (const f of result.findings) {
+        if (!ids.has(f.check)) ids.set(f.check, []);
+        if (!ids.get(f.check).includes(f.claim_id)) ids.get(f.check).push(f.claim_id);
+      }
+      const covered = ENGINE_CHECKS.filter((c) => ids.has(c));
+      coverageEl.hidden = false;
+      coverageEl.innerHTML = `<strong>This sample fires ${covered.length} of ${ENGINE_CHECKS.length} engine checks.</strong> Each finding with its fix text is listed in the Fix queues below.<br/>` +
+        ENGINE_CHECKS.map((c) => `<code>${esc(c)}</code>${ids.has(c) ? " → " + esc(ids.get(c).join(", ")) : " → (not fired)"}`).join("<br/>");
+    }
+
+    function loadSampleTextareas() {
+      const set = sampleSet();
+      claimsEl.value = set.claims.trim() + "\n";
+      raEl.value = set.ra.trim() + "\n";
+      formEl.value = set.form.trim() + "\n";
+      historyEl.value = set.history.trim() + "\n";
+      // feeEl intentionally preserved: it is a supplied optional input, not
+      // part of the sample set (empty by default = inert, sample stays 22).
+    }
+
+    function runLive() {
+      clearDirty();
+      let claimsRows;
+      let raFromClaims = null;
+      try {
+        const parsed = JSON.parse(liveClaimsEl.value || "[]");
+        if (Array.isArray(parsed)) {
+          claimsRows = parsed;
+        } else if (parsed && Array.isArray(parsed.claims)) {
+          claimsRows = parsed.claims;
+          if (Array.isArray(parsed.ra)) raFromClaims = parsed.ra;
+        } else {
+          throw new Error("live claims JSON must be an array of rows, or an object with a claims array");
+        }
+      } catch (err) {
+        hasRun = true;
+        provenanceEl.innerHTML = `<p><strong>Source:</strong> claims=live; RA=none</p><p class="parked">Live input not run — ${esc(err.message)}. Fix the JSON and run live again; no results shown.</p>`;
+        lastSummary = `Rejection Nurse audit — LIVE INPUT ERROR\n${err.message}\nNo results — fix the live JSON and run live again.`;
+        summaryEl.textContent = lastSummary;
+        return;
+      }
+      const opts = { asOf: asOfEl.value || "2026-12-09" };
+      const raText = liveRaEl.value.trim();
+      if (raText) {
+        if (raText.startsWith("[") || raText.startsWith("{")) {
+          try {
+            const raParsed = JSON.parse(raText);
+            opts.raRows = Array.isArray(raParsed) ? raParsed : raParsed.ra;
+          } catch (err) {
+            hasRun = true;
+            provenanceEl.innerHTML = `<p><strong>Source:</strong> claims=live; RA=none</p><p class="parked">Live RA input not run — ${esc(err.message)}. Fix the RA JSON/CSV and run live again; no results shown.</p>`;
+            lastSummary = `Rejection Nurse audit — LIVE INPUT ERROR\nRA: ${err.message}\nNo results — fix the live RA input and run live again.`;
+            summaryEl.textContent = lastSummary;
+            return;
+          }
+        } else {
+          opts.raText = liveRaEl.value;
+        }
+      } else if (raFromClaims) {
+        opts.raRows = raFromClaims;
+      }
+      render(runAuditLive(claimsRows, opts));
+    }
+
+    function run() {
+      if (sourceMode === "live") return runLive();
+      clearDirty();
+      if (sourceMode === "sample") loadSampleTextareas();
+      const result = runAudit({
+        claimsText: claimsEl.value,
+        raText: raEl.value,
+        formText: formEl.value,
+        historyText: historyEl.value,
+        feeScheduleText: feeEl.value,
+        asOf: asOfEl.value || "2026-12-09",
+      });
+      render(result);
+    }
+
+    const csvWraps = [
+      document.getElementById("claimsWrap"),
+      document.getElementById("raWrap"),
+      document.getElementById("historyWrap"),
+      document.getElementById("formWrap"),
+      document.getElementById("feeWrap"),
+    ];
+    document.getElementById("loadFee").onclick = () => {
+      feeEl.value =
+        "service_code,fee,source_citation\n" +
+        "A007A,38.25,synthetic fixture only — NOT Schedule of Benefits\n" +
+        "G538,20.00,synthetic fixture only — NOT Schedule of Benefits\n";
+      markDirty();
+    };
+    document.querySelectorAll('input[name="sourceMode"]').forEach((r) => {
+      r.addEventListener("change", () => {
+        sourceMode = r.value;
+        const live = sourceMode === "live";
+        livePanelEl.hidden = !live;
+        csvWraps.forEach((w) => (w.hidden = live));
+        // One visible run button per mode; visibility (not display) keeps the
+        // controls row layout stable — no jumping when switching modes.
+        document.getElementById("run").style.visibility = live ? "hidden" : "visible";
+        markDirty();
+      });
+    });
+    for (const el of [claimsEl, raEl, formEl, historyEl, feeEl, liveClaimsEl, liveRaEl, asOfEl]) {
+      el.addEventListener("input", markDirty);
+      el.addEventListener("change", markDirty);
+    }
+    document.getElementById("runLive").onclick = runLive;
+
+    document.getElementById("loadClaims").onclick = () => {
+      claimsEl.value = sampleSet().claims.trim() + "\n";
+    };
+    document.getElementById("loadRa").onclick = () => {
+      raEl.value = sampleSet().ra.trim() + "\n";
+    };
+    document.getElementById("loadForm").onclick = () => {
+      formEl.value = sampleSet().form.trim() + "\n";
+    };
+    document.getElementById("loadHistory").onclick = () => {
+      historyEl.value = sampleSet().history.trim() + "\n";
+    };
+    document.getElementById("run").onclick = run;
+    const copyBtn = document.getElementById("copy");
+    const copyStatus = document.getElementById("copyStatus");
+    let copyTimer = null;
+    copyBtn.onclick = async () => {
+      if (!lastSummary) run();
+      const restore = () => {
+        copyBtn.textContent = "Copy summary";
+        copyStatus.textContent = "";
+        copyStatus.className = "";
+      };
+      clearTimeout(copyTimer);
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+          throw new Error("clipboard API unavailable in this browser/context");
+        }
+        await navigator.clipboard.writeText(lastSummary);
+        copyBtn.textContent = "Copied \u2713";
+        copyStatus.textContent = "Copied \u2713 \u2014 summary is on the clipboard.";
+        copyStatus.className = "ok";
+      } catch (err) {
+        copyBtn.textContent = "Copy failed";
+        copyStatus.textContent = "Copy failed \u2014 clipboard unavailable here; select the Manager summary text below and copy it manually.";
+        copyStatus.className = "fail";
+      }
+      copyTimer = setTimeout(restore, 3500);
+    };
+
+    // ---- Manager one-page summary (print view) -------------------------
+    function closePrintView() {
+      document.body.classList.remove("print-mode");
+      printViewEl.innerHTML = "";
+    }
+    function buildPrintView() {
+      const r = lastResult;
+      if (!r || r.ok === false) {
+        printViewEl.innerHTML = `<div class="pv-banner">DEMO DATA - synthetic, not real patients</div><h1>Manager summary</h1><p>No audit results to summarise. Fix the input and run the audit first.</p><div class="pv-actions"><button type="button" id="pvClose">Close</button></div>`;
+        return;
+      }
+      const m = managerSummary(r);
+      const d = m.dollars;
+      const sampleName = sourceMode === "sample" ? DEMO_SAMPLES[sampleSel.value].label : sourceMode === "csv" ? "Pasted CSV" : "Live rows (JSON)";
+      const band = (b, name, rng) => `<tr><td>${name}</td><td>${rng}</td><td>${b.count}</td><td>${esc(b.claim_ids.join(", ") || "none")}</td><td>${formatCents(b.amount_cents)}${b.unusable_amount_rows ? ` (+${b.unusable_amount_rows} row without a usable amount)` : ""}</td></tr>`;
+      const codeRows = m.codes.map((c) => `<tr><td><code>${esc(c.code)}</code></td><td>${c.count}</td><td>${c.from_ra_file} RA file / ${c.from_claim_checks} claim checks</td><td>${esc(c.plain)}</td></tr>`).join("");
+      printViewEl.innerHTML = `
+        <div class="pv-banner">DEMO DATA - synthetic, not real patients</div>
+        <h1>Rejection Nurse - manager summary</h1>
+        <p>As of ${esc(m.as_of)} | Data: ${esc(sampleName)} | ${m.claims_total} claim rows, ${m.claims_flagged} with at least one finding | ${(() => { const shown = window.__shownFindingCount ?? r.findings.length; return shown !== r.findings.length ? `${shown} findings in total, as listed on the page (${r.findings.length} engine entries; one EPA entry repeats another and is shown once)` : `${shown} findings in total`; })()}</p>
+        <h2>Dollars at risk (illustrative)</h2>
+        <table><thead><tr><th>Who can act</th><th>Amount on flagged claim rows</th></tr></thead><tbody>
+          <tr><td>Doctor approval needed</td><td>${formatCents(d.by_queue.doctor_approval)}</td></tr>
+          <tr><td>Staff can apply</td><td>${formatCents(d.by_queue.moa_safe)}</td></tr>
+          <tr><td>Informational</td><td>${formatCents(d.by_queue.informational)}</td></tr>
+          <tr><td><strong>Total flagged</strong></td><td><strong>${formatCents(d.total_cents)}</strong> of ${formatCents(d.loaded_total_cents)} loaded</td></tr>
+        </tbody></table>
+        <p class="pv-note">${esc(m.illustrative_label)} Each row counts once, under its strictest queue.${m.not_claim_errors.findings ? ` ${m.not_claim_errors.findings} finding(s) that are not claim errors (${esc(m.not_claim_errors.codes.join(", "))}: leave the claim as is) are not counted as dollars at risk${(() => { const nc = m.not_claim_errors, only = nc.claim_ids_with_no_other_finding, also = nc.claim_ids.filter((id) => !only.includes(id)); return `${only.length ? `; claim(s) ${esc(only.join(", "))} have no other finding and are left out entirely` : ""}${also.length ? `; claim(s) ${esc(also.join(", "))} are still counted only because they have another, real finding` : ""}`; })()}.` : ""}${d.rows_excluded_unusable_amount ? ` ${d.rows_excluded_unusable_amount} flagged row(s) have a blank or non-numeric amount and are not counted.` : ""}</p>
+        <h2>Stale claims by band (status O only)</h2>
+        <table><thead><tr><th>Band</th><th>Age</th><th>Claims</th><th>Which</th><th>Amount</th></tr></thead><tbody>
+          ${band(m.stale_bands.amber, "Amber", `${m.stale_bands.thresholds.amber_days} to ${m.stale_bands.thresholds.red_days - 1} days`)}
+          ${band(m.stale_bands.red, "Red", `${m.stale_bands.thresholds.red_days}+ days`)}
+        </tbody></table>
+        <h2>Rejection and check codes in this run, in plain words</h2>
+        <table><thead><tr><th>Code</th><th>Count</th><th>Seen in</th><th>What it means</th></tr></thead><tbody>${codeRows || "<tr><td colspan='4'>No findings.</td></tr>"}</tbody></table>
+        <p class="pv-note">Synthetic demo only. Dollar figures add up amounts typed in the demo rows; no fee schedule is built in. Read-only: nothing is sent or changed in any billing system.</p>
+        <div class="pv-actions"><button type="button" id="pvPrint">Print / save as PDF</button> <button type="button" class="secondary" id="pvClose">Close summary view</button></div>`;
+      document.getElementById("pvPrint").onclick = () => window.print();
+      document.getElementById("pvClose").onclick = closePrintView;
+    }
+    function showPrintView() {
+      if (!lastResult) run();
+      buildPrintView();
+      document.body.classList.add("print-mode");
+      window.scrollTo(0, 0);
+    }
+    window.__showPrintView = showPrintView; // used by the headless PDF proof
+    document.getElementById("printSummaryBtn").onclick = () => {
+      showPrintView();
+      window.print();
+    };
+
+    // ---- Sample selector + Reset ---------------------------------------
+    sampleSel.addEventListener("change", () => {
+      const cfg = DEMO_SAMPLES[sampleSel.value];
+      asOfEl.value = cfg.asOf;
+      feeEl.value = cfg.fee ? cfg.fee.trim() + "\n" : "";
+      if (sourceMode === "sample") run();
+      else markDirty();
+    });
+
+    const INITIAL_AS_OF = "2026-12-09";
+    function resetDemo() {
+      closePrintView();
+      sourceMode = "sample";
+      document.querySelector('input[name="sourceMode"][value="sample"]').checked = true;
+      livePanelEl.hidden = true;
+      csvWraps.forEach((w) => (w.hidden = false));
+      document.getElementById("run").style.visibility = "visible";
+      sampleSel.value = "standard";
+      asOfEl.value = INITIAL_AS_OF;
+      liveClaimsEl.value = "";
+      liveRaEl.value = "";
+      feeEl.value = "";
+      clearTimeout(copyTimer);
+      copyBtn.textContent = "Copy summary";
+      copyStatus.textContent = "";
+      copyStatus.className = "";
+      hasRun = false;
+      lastSummary = "";
+      lastResult = null;
+      showTab("ra");
+      run();
+      window.scrollTo(0, 0);
+    }
+    document.getElementById("resetDemo").onclick = resetDemo;
+
+    // Initial state IS the reset state (single code path).
+    resetDemo();
+  </script>
+</body>
+</html>

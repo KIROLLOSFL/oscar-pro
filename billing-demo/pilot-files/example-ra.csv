@@ -1,0 +1,7 @@
+error_code,claim_ref,service_date,rejection_date,service_code,dx_code,health_card_version,amount,status,note
+EH2,SYN-001,2026-10-10,2026-11-15,A007A,250,EX,38.25,O,synthetic EH2 version mismatch — matches claim SYN-001
+VH1,SYN-VH1,2026-11-01,2026-11-20,A007A,250,AB,38.25,O,synthetic VH1 bad hin note
+VJ7,SYN-VJ7,2026-08-01,2026-09-10,A003A,250,CD,85.00,O,synthetic stale rejection
+DX0,SYN-DX0,2026-11-05,2026-11-18,A007A,,EF,38.25,O,synthetic missing dx from RA
+35,SYN-S35,2026-10-20,2026-11-01,A007A,250,GH,38.25,B,synthetic routine S35 code
+REF,SYN-REF,2026-11-08,2026-11-22,A007A,250,IJ,38.25,O,synthetic missing referrer billing number

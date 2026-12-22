@@ -1,0 +1,17 @@
+service_date,service_code,dx_code,health_card_version,amount,status,note,patient_key,claim_ref,physician_key,synthetic_hcn
+2026-09-01,A003A,250,AB,85.00,O,synthetic stale red candidate,SYN-P001,SYN-001,SYN-MD-01
+2026-10-01,A007A,250,CD,38.25,O,synthetic stale amber candidate,SYN-P002,,SYN-MD-01
+2026-11-20,K013A,300,EF,62.75,O,synthetic missing times,SYN-P003,,SYN-MD-01
+2026-11-20,A003A,250,EX,85.00,O,routine visit documented,SYN-P001,,SYN-MD-01
+2026-11-21,K300A,250,GH,20.00,O,video visit documented,SYN-P004,,SYN-MD-01
+2026-11-21,K301A,250,GH,15.00,O,telephone follow-up documented,SYN-P004,,SYN-MD-01
+2026-11-21,K300A,250,GH,20.00,O,video visit documented,SYN-P005,,SYN-MD-01
+2026-08-15,A007A,250,IJ,38.25,S,settled old — must NOT stale-flag,SYN-P006,,SYN-MD-01
+2026-07-01,A003A,,KL,85.00,O,missing dx + red stale,SYN-P007,,SYN-MD-01
+2026-12-01,A003A,250,MN,38.25,O,fresh claim documented,SYN-P008,,SYN-MD-01
+2026-12-02,A003A,250,MN,38.25,O,assessment documented,SYN-P011,,SYN-MD-01
+2026-10-15,A007A,250,OP,38.25,B,submitted — non-O skip stale,SYN-P009,,SYN-MD-01
+2026-12-05,A007A,250,QR,38.25,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,A007A,250,QR,38.25,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,A003A,250,QR,85.00,O,synthetic duplicate code on claim,SYN-P010,,SYN-MD-01
+2026-12-05,K013A,300,QR,62.75,O,synthetic duplicate code on claim start:09:00 stop:09:20,SYN-P010,,SYN-MD-01

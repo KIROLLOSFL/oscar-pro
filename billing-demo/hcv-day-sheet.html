@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en" data-egg-host="synthetic_pro" data-egg-screen="day_sheet">
+<head>
+  <meta charset="utf-8" />
+  <meta name="egg-host-variant" content="synthetic_pro" />
+  <meta name="egg-screen" content="day_sheet" />
+  <title>Egg fixture — OSCAR day sheet (synthetic, no PHI)</title>
+  <style>
+    body { font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; margin: 24px; background: #f3f4f6; color: #111; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    .sub { color: #555; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+    th { background: #fafafa; }
+    .toolbar { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div style="position:fixed;top:0;left:0;right:0;z-index:2147483000;height:2.2rem;display:flex;align-items:center;justify-content:center;background:#7a1f1f;color:#fff;font:700 0.9rem/1 system-ui,sans-serif;letter-spacing:.04em">DEMO DATA - synthetic, not real patients</div><p style="margin:2.6rem 0 0;font:14px system-ui"><a href="index.html">&larr; Back to the billing audit demo</a></p>
+  <h1>Synthetic OSCAR day sheet</h1>
+  <p class="sub">Fixture only — fabricated patients / HINs. Not a live clinic.</p>
+  <div class="toolbar" data-egg-mount="shortcut-strip" data-testid="egg-page-shortcut-strip"></div>
+  <div data-egg-mount="confirm-host"></div>
+  <div id="egg-fixture-day-sheet" data-egg-screen="day_sheet">
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Patient</th><th>Chart</th><th>Egg</th></tr>
+      </thead>
+      <tbody>
+        <tr data-egg-appointment-id="A100" data-testid="egg-appt-A100">
+          <td>09:00</td>
+          <td>Synthetic Alpha</td>
+          <td>Demo 90001</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+        <tr data-egg-appointment-id="A101" data-testid="egg-appt-A101">
+          <td>09:15</td>
+          <td>Synthetic Bravo</td>
+          <td>Demo 90002</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+        <tr data-egg-appointment-id="A102" data-testid="egg-appt-A102">
+          <td>09:30</td>
+          <td>Synthetic Charlie</td>
+          <td>Demo 90003</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+        <tr data-egg-appointment-id="A103" data-testid="egg-appt-A103">
+          <td>10:00</td>
+          <td>Synthetic Delta</td>
+          <td>Demo 90004</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+        <tr data-egg-appointment-id="A104" data-testid="egg-appt-A104">
+          <td>10:30</td>
+          <td>Synthetic Echo</td>
+          <td>Demo 90005</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+        <tr data-egg-appointment-id="A105" data-testid="egg-appt-A105">
+          <td>11:00</td>
+          <td>Synthetic Foxtrot</td>
+          <td>Demo 90006</td>
+          <td><span data-egg-mount="appointment-badge"></span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <script type="application/json" id="egg-hcv-flags">
+{
+  "_meta": {
+    "synthetic": true,
+    "phi": false,
+    "source": "card-molecule.flagger",
+    "today": "2026-12-09"
+  },
+  "flags": [
+    {
+      "appointment_id": "A100",
+      "demographic_no": "90001",
+      "severity": "ok",
+      "badge_label": "OK",
+      "reason_codes": [
+        "OK_LOCAL"
+      ],
+      "plain_actions": [
+        "Local checks clear \u2014 remote HCV still parked until clinic named."
+      ],
+      "hin_local": {
+        "raw": "1234567893",
+        "normalized": "1234567893",
+        "ok": true,
+        "reason_code": "OK_LOCAL",
+        "plain_action": "Local check passed \u2014 eligible for HCV when a host path is wired."
+      },
+      "allow_remote_hcv": true,
+      "confirm": null,
+      "notes": []
+    },
+    {
+      "appointment_id": "A101",
+      "demographic_no": "90002",
+      "severity": "red",
+      "badge_label": "HIN",
+      "reason_codes": [
+        "VH1_MODULO10"
+      ],
+      "plain_actions": [
+        "Re-type the health number \u2014 check digit fails (likely typo)."
+      ],
+      "hin_local": {
+        "raw": "1234567894",
+        "normalized": "1234567894",
+        "ok": false,
+        "reason_code": "VH1_MODULO10",
+        "plain_action": "Re-type the health number \u2014 check digit fails (likely typo)."
+      },
+      "allow_remote_hcv": false,
+      "confirm": null,
+      "notes": [
+        "Local Modulo-10 failed \u2014 do not call MOH / validateHC."
+      ]
+    },
+    {
+      "appointment_id": "A102",
+      "demographic_no": "90003",
+      "severity": "red",
+      "badge_label": "VER",
+      "reason_codes": [
+        "VERSION_MISSING"
+      ],
+      "plain_actions": [
+        "Ask for the two-letter version code on the card."
+      ],
+      "hin_local": {
+        "raw": "9876543213",
+        "normalized": "9876543213",
+        "ok": true,
+        "reason_code": "OK_LOCAL",
+        "plain_action": "Local check passed \u2014 eligible for HCV when a host path is wired."
+      },
+      "allow_remote_hcv": true,
+      "confirm": null,
+      "notes": []
+    },
+    {
+      "appointment_id": "A103",
+      "demographic_no": "90004",
+      "severity": "red",
+      "badge_label": "EXP",
+      "reason_codes": [
+        "CARD_EXPIRED"
+      ],
+      "plain_actions": [
+        "Card looks expired \u2014 ask patient for renewed card."
+      ],
+      "hin_local": {
+        "raw": "1111111117",
+        "normalized": "1111111117",
+        "ok": true,
+        "reason_code": "OK_LOCAL",
+        "plain_action": "Local check passed \u2014 eligible for HCV when a host path is wired."
+      },
+      "allow_remote_hcv": true,
+      "confirm": null,
+      "notes": []
+    },
+    {
+      "appointment_id": "A104",
+      "demographic_no": "90005",
+      "severity": "red",
+      "badge_label": "VER",
+      "reason_codes": [
+        "EXPIRY_SOON",
+        "VERSION_MISMATCH_EH2"
+      ],
+      "plain_actions": [
+        "Card expires soon \u2014 confirm patient has renewed version.",
+        "Version on chart (GH) \u2260 card/MOH (JK). Confirm before updating."
+      ],
+      "hin_local": {
+        "raw": "2222222224",
+        "normalized": "2222222224",
+        "ok": true,
+        "reason_code": "OK_LOCAL",
+        "plain_action": "Local check passed \u2014 eligible for HCV when a host path is wired."
+      },
+      "allow_remote_hcv": true,
+      "confirm": {
+        "field": "hc_version",
+        "chart_value": "GH",
+        "proposed_value": "JK",
+        "require_confirm": true,
+        "auto_overwrite": false,
+        "confirm_once": true,
+        "double_confirm": "noop"
+      },
+      "notes": [
+        "synthetic_moh payload \u2014 not a live Ministry response."
+      ]
+    },
+    {
+      "appointment_id": "A105",
+      "demographic_no": "90006",
+      "severity": "red",
+      "badge_label": "HIN",
+      "reason_codes": [
+        "VH1_MISSING"
+      ],
+      "plain_actions": [
+        "Ask for the health card \u2014 number is missing."
+      ],
+      "hin_local": {
+        "raw": "",
+        "normalized": null,
+        "ok": false,
+        "reason_code": "VH1_MISSING",
+        "plain_action": "Ask for the health card \u2014 number is missing."
+      },
+      "allow_remote_hcv": false,
+      "confirm": null,
+      "notes": [
+        "Local Modulo-10 failed \u2014 do not call MOH / validateHC."
+      ]
+    }
+  ]
+}
+
+  </script>
+  <script src="hcv/host-detector.js"></script>
+  <script src="hcv/mount-registry.js"></script>
+  <script src="hcv/badge-kit.js"></script>
+  <script src="hcv/drawer-shell.js"></script>
+  <script src="hcv/day-sheet-mounts.js"></script>
+  <script src="hcv/bootstrap.js"></script>
+</body>
+</html>
